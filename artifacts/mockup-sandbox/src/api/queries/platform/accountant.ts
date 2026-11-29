@@ -110,6 +110,16 @@ export function useConvertExpenseToAsset() {
 }
 
 // ─── Assets ─────────────────────────────────────────────────────────────────
+export interface PlatformAssetAttachment {
+  id: string;
+  kind: string;
+  fileName: string;
+  fileType: string | null;
+  fileSize: number | null;
+  uploadedAt: string | null;
+  downloadUrl: string;
+}
+
 export function usePlatformAssets(filter: PlatformAssetsFilter = {}) {
   return useQuery({
     queryKey: queryKeys.platformAssets(filter),
@@ -117,6 +127,20 @@ export function usePlatformAssets(filter: PlatformAssetsFilter = {}) {
       const res = await api.get<Page<PlatformAsset> | PlatformAsset[]>(
         "/accountant/assets",
         { params: filter },
+      );
+      const d = res.data;
+      return Array.isArray(d) ? { data: d, meta: {} } : d;
+    },
+  });
+}
+
+export function usePlatformAssetAttachments(assetId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["platform", "accountant", "asset-attachments", assetId],
+    enabled: Boolean(assetId),
+    queryFn: async () => {
+      const res = await api.get<{ data: PlatformAssetAttachment[] } | PlatformAssetAttachment[]>(
+        `/accountant/assets/${assetId}/attachments`,
       );
       const d = res.data;
       return Array.isArray(d) ? d : (d.data ?? []);

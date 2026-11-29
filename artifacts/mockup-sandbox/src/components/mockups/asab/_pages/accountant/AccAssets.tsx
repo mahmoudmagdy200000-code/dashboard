@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   usePlatformAssets,
+  usePlatformAssetAttachments,
   usePlatformAssetDrafts,
   useExportAssets,
   useAdminUploadTemplate,
@@ -37,6 +38,7 @@ import {
   usePatchAsset,
   useImportAssets,
 } from "../../../../../api/queries";
+import { api } from "../../../../../api/client";
 import {
   AssetDraftContext,
   type AssetDraft,
@@ -772,6 +774,7 @@ export function AccAssets({ navigate }: PageProps) {
               ? num(a.book)
               : cost;
         const serverId = String(a?.id ?? a?.publicId ?? `FA-${i + 1}`);
+        const rawStatus = typeof a?.status === "string" ? a.status : "unknown";
         return {
           id: a?.publicId ?? a?.id ?? `FA-${i + 1}`,
           serverId,
@@ -782,10 +785,10 @@ export function AccAssets({ navigate }: PageProps) {
           book,
           usefulLife: num(a?.usefulLife ?? a?.usefulLifeMonths) || 60,
           case_:
-            a?.case_ === "branch_upload" ? "branch_upload" : "acc_register",
-          status: STATUSES.includes(a?.status)
-            ? a.status
-            : "pending_accountant",
+            (a?.caseType ?? a?.case_) === "branch_upload"
+              ? "branch_upload"
+              : "acc_register",
+          status: rawStatus as AssetStatus,
           invNum: a?.invNum ?? "—",
           submittedBy: a?.submittedBy ?? "—",
           date: a?.purchaseDate ?? a?.date ?? a?.createdAt ?? "—",
@@ -811,6 +814,15 @@ export function AccAssets({ navigate }: PageProps) {
     assetId: string;
     name: string;
   } | null>(null);
+  const {
+    data: assetAttachments = [],
+    isLoading: attachmentsLoading,
+  } = usePlatformAssetAttachments(assetAttach?.assetId);
+  const openAuthorizedAttachment = async (downloadUrl: string) => {
+    const res = await api.get(downloadUrl, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
   const [showAddModal, setShowAddModal] = useState(false);
   const [showTransfer, setShowTransfer] = useState<string | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -832,15 +844,8 @@ export function AccAssets({ navigate }: PageProps) {
   const [reviewingDraft, setReviewingDraft] = useState<string | null>(null);
 
   const confirmAsset = (id: string) => {
-    // Optimistic flip + real POST /accountant/assets/{id}/confirm; the server
-    // truth wins on the invalidation-triggered refetch.
-    setAssets((p) =>
-      p.map((a) =>
-        a.serverId === id || a.id === id
-          ? { ...a, status: "confirmed" as AssetStatus }
-          : a,
-      ),
-    );
+    // Do NOT optimistically mark confirmed before server confirmation succeeds;
+    // invalidation on success updates the register from server truth.
     confirmAssetMut.mutate(id);
   };
 
@@ -947,7 +952,7 @@ export function AccAssets({ navigate }: PageProps) {
     });
     setAssets((p) =>
       p.map((a) => {
-        if (a.id !== id) return a;
+        if (a.serverId !== id && a.id !== id) return a;
         const t: TransferLog = {
           date: "اليوم",
           from: a.custodian,
@@ -2039,17 +2044,11 @@ export function AccAssets({ navigate }: PageProps) {
                       <option value="">
                         {t("-- اختر الفرع --", "-- Select Branch --")}
                       </option>
-                      {apiBranches.length > 0
-                        ? apiBranches.map((b) => (
-                            <option key={b.id} value={b.id}>
-                              {b.name}
-                            </option>
-                          ))
-                        : ASSET_BRANCHES.map((b) => (
-                            <option key={b} value={b}>
-                              {b}
-                            </option>
-                          ))}
+                      {apiBranches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -2173,7 +2172,7 @@ export function AccAssets({ navigate }: PageProps) {
               <div>
                 <h3 className="font-bold text-base">نقل عهدة الأصل</h3>
                 <p className="text-indigo-200 text-xs mt-0.5">
-                  {assets.find((a) => a.id === showTransfer)?.name}
+                  {assets.find((a) => a.serverId === showTransfer || a.id === showTransfer)?.name}
                 </p>
               </div>
               <button
@@ -2188,7 +2187,7 @@ export function AccAssets({ navigate }: PageProps) {
                 <div className="text-center flex-1">
                   <p className="text-[10px] text-gray-500 mb-0.5">الحالي</p>
                   <p className="font-bold text-gray-800 text-sm">
-                    {assets.find((a) => a.id === showTransfer)?.custodian}
+                    {assets.find((a) => a.serverId === showTransfer || a.id === showTransfer)?.custodian}
                   </p>
                 </div>
                 <ArrowLeftRight size={16} className="text-indigo-500" />
@@ -2268,7 +2267,11 @@ export function AccAssets({ navigate }: PageProps) {
                 <h3 className="font-bold text-base">
                   مرفقات الأصل — {assetAttach.name}
                 </h3>
-                <p className="text-blue-200 text-xs mt-0.5">مرفق 1 من 2</p>
+                <p className="text-blue-200 text-xs mt-0.5">
+                  {attachmentsLoading
+                    ? t("جاري التحميل...", "Loading...")
+                    : `${assetAttachments.length} ${t("مرفق", "attachments")}`}
+                </p>
               </div>
               <button
                 onClick={() => setAssetAttach(null)}
@@ -2278,53 +2281,47 @@ export function AccAssets({ navigate }: PageProps) {
               </button>
             </div>
             <div className="p-5 space-y-3">
-              {[
-                {
-                  name: `صورة_الأصل_${assetAttach.assetId}.jpg`,
-                  type: "صورة",
-                  size: "340KB",
-                  icon: "🖼",
-                },
-                {
-                  name: `فاتورة_شراء_${assetAttach.assetId}.pdf`,
-                  type: "PDF",
-                  size: "180KB",
-                  icon: "📄",
-                },
-              ].map((att, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl hover:bg-gray-50 cursor-pointer group"
-                >
+              {attachmentsLoading ? (
+                <p className="text-xs text-gray-500 text-center py-6">
+                  {t("جاري تحميل المرفقات من الخادم...", "Loading attachments from server...")}
+                </p>
+              ) : assetAttachments.length === 0 ? (
+                <p className="text-xs text-gray-500 text-center py-6">
+                  {t("لا توجد مرفقات محفوظة لهذا الأصل.", "No persisted attachments found for this asset.")}
+                </p>
+              ) : (
+                assetAttachments.map((att) => (
                   <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 text-xl ${att.type === "صورة" ? "bg-purple-100" : "bg-blue-100"}`}
+                    key={att.id}
+                    className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl hover:bg-gray-50 group"
                   >
-                    {att.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className="text-sm font-medium text-gray-800 truncate"
-                      dir="ltr"
+                    <div
+                      className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 text-xl ${att.kind === "invoice" ? "bg-blue-100" : "bg-purple-100"}`}
                     >
-                      {att.name}
-                    </p>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      {att.type} · {att.size}
-                    </p>
+                      {att.kind === "invoice" ? "📄" : "🖼"}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p
+                        className="text-sm font-medium text-gray-800 truncate"
+                        dir="ltr"
+                      >
+                        {att.fileName}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {att.kind} · {att.fileType ?? "file"}
+                      </p>
+                    </div>
+                    <Btn
+                      size="sm"
+                      onClick={() => openAuthorizedAttachment(att.downloadUrl)}
+                    >
+                      <Eye size={11} /> {t("عرض", "View")}
+                    </Btn>
                   </div>
-                  <Btn
-                    size="sm"
-                    className="opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <Eye size={11} /> {t("عرض", "View")}
-                  </Btn>
-                </div>
-              ))}
+                ))
+              )}
             </div>
             <div className="px-5 pb-4 flex gap-2 justify-end border-t border-gray-100 pt-3">
-              <Btn size="sm">
-                <Plus size={11} /> {t("إضافة مرفق", "Add Attachment")}
-              </Btn>
               <Btn size="sm" onClick={() => setAssetAttach(null)}>
                 {t("إغلاق", "Close")}
               </Btn>
