@@ -695,6 +695,7 @@ export function AccAssets({ navigate }: PageProps) {
   }
   interface AssetEntry {
     id: string;
+    serverId: string;
     name: string;
     cat: AssetCat;
     branch: string;
@@ -770,8 +771,10 @@ export function AccAssets({ navigate }: PageProps) {
             : a?.book != null
               ? num(a.book)
               : cost;
+        const serverId = String(a?.id ?? a?.publicId ?? `FA-${i + 1}`);
         return {
           id: a?.publicId ?? a?.id ?? `FA-${i + 1}`,
+          serverId,
           name: a?.name ?? "—",
           cat: CAT_MAP[String(a?.cat ?? a?.category ?? "")] ?? "أخرى",
           branch: a?.branch ?? a?.branchName ?? a?.branchId ?? "—",
@@ -833,7 +836,9 @@ export function AccAssets({ navigate }: PageProps) {
     // truth wins on the invalidation-triggered refetch.
     setAssets((p) =>
       p.map((a) =>
-        a.id === id ? { ...a, status: "confirmed" as AssetStatus } : a,
+        a.serverId === id || a.id === id
+          ? { ...a, status: "confirmed" as AssetStatus }
+          : a,
       ),
     );
     confirmAssetMut.mutate(id);
@@ -846,6 +851,7 @@ export function AccAssets({ navigate }: PageProps) {
     const newEntries: AssetEntry[] = draft.targetBranches.flatMap((br, bi) =>
       Array.from({ length: draft.qty }, (_, qi) => ({
         id: `FA-${String(assets.length + 1 + bi * draft.qty + qi).padStart(3, "0")}`,
+        serverId: `FA-${String(assets.length + 1 + bi * draft.qty + qi).padStart(3, "0")}`,
         name:
           draft.qty > 1 ? `${draft.assetName} (${qi + 1})` : draft.assetName,
         cat: draft.cat as AssetCat,
@@ -875,13 +881,23 @@ export function AccAssets({ navigate }: PageProps) {
     setReviewingDraft(null);
   };
 
+  const apiBranches: Array<{ id: string; name: string }> = Array.isArray(
+    (apiAssetsPage as any)?.meta?.branches,
+  )
+    ? (apiAssetsPage as any).meta.branches
+    : [];
+
   const submitNewAsset = () => {
     if (!newAsset.name.trim() || !newAsset.branch.trim()) return;
-    const branchId = Array.isArray(apiAssetsList)
-      ? apiAssetsList.find(
-          (a: any) => (a?.branchName ?? a?.branch) === newAsset.branch,
-        )?.branchId
-      : undefined;
+    const branchId =
+      apiBranches.find((b) => b.id === newAsset.branch || b.name === newAsset.branch)?.id ??
+      (Array.isArray(apiAssetsList)
+        ? apiAssetsList.find(
+            (a: any) =>
+              a?.branchId === newAsset.branch ||
+              (a?.branchName ?? a?.branch) === newAsset.branch,
+          )?.branchId
+        : undefined);
     const CAT_KEY: Record<string, string> = {
       معدات: "kitchen",
       تقنية: "tech",
@@ -902,34 +918,6 @@ export function AccAssets({ navigate }: PageProps) {
       },
       {
         onSuccess: () => {
-          const id = `FA-${String(assets.length + 1).padStart(3, "0")}`;
-          setAssets((p) => [
-            ...p,
-            {
-              id,
-              name: newAsset.name,
-              cat: newAsset.cat,
-              branch: newAsset.branch,
-              cost: parseFloat(newAsset.cost) || 0,
-              book: parseFloat(newAsset.cost) || 0,
-              usefulLife: parseInt(newAsset.usefulLife) || 60,
-              case_: "acc_register",
-              status: "pending_branch",
-              invNum: newAsset.invNum || `INV-${id}`,
-              submittedBy: "المحاسب",
-              date: "اليوم",
-              custodian: newAsset.custodian || "قيد التعيين",
-              history: [
-                {
-                  date: "اليوم",
-                  from: "—",
-                  to: newAsset.custodian || "—",
-                  note: "تسجيل من المحاسب — أُرسل إشعار للفرع",
-                  by: "المحاسب",
-                },
-              ],
-            },
-          ]);
           setAddSent(true);
           setTimeout(() => {
             setShowAddModal(false);
@@ -944,7 +932,7 @@ export function AccAssets({ navigate }: PageProps) {
               custodian: "",
               notes: "",
             });
-          }, 1200);
+          }, 800);
         },
       },
     );
@@ -1592,7 +1580,7 @@ export function AccAssets({ navigate }: PageProps) {
                           ))}
                         </div>
                         <div className="mt-3 flex gap-2">
-                          <Btn size="sm" onClick={() => setShowTransfer(a.id)}>
+                          <Btn size="sm" onClick={() => setShowTransfer(a.serverId)}>
                             <ArrowLeftRight size={11} />{" "}
                             {t("نقل عهدة", "Transfer Custody")}
                           </Btn>
@@ -1841,7 +1829,7 @@ export function AccAssets({ navigate }: PageProps) {
 
                       <button
                         onClick={() =>
-                          setAssetAttach({ assetId: a.id, name: a.name })
+                          setAssetAttach({ assetId: a.serverId, name: a.name })
                         }
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold border border-blue-200 transition-all"
                       >
@@ -1856,7 +1844,7 @@ export function AccAssets({ navigate }: PageProps) {
                             📋 سجل العهدة والنقل
                           </p>
                           <button
-                            onClick={() => setShowTransfer(a.id)}
+                            onClick={() => setShowTransfer(a.serverId)}
                             className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
                           >
                             <ArrowLeftRight size={11} /> نقل عهدة
@@ -1913,7 +1901,7 @@ export function AccAssets({ navigate }: PageProps) {
                           <Btn
                             size="sm"
                             variant="success"
-                            onClick={() => confirmAsset(a.id)}
+                            onClick={() => confirmAsset(a.serverId)}
                           >
                             <CheckCircle2 size={12} /> تأكيد التسجيل
                           </Btn>
@@ -2051,9 +2039,17 @@ export function AccAssets({ navigate }: PageProps) {
                       <option value="">
                         {t("-- اختر الفرع --", "-- Select Branch --")}
                       </option>
-                      {ASSET_BRANCHES.map((b) => (
-                        <option key={b}>{b}</option>
-                      ))}
+                      {apiBranches.length > 0
+                        ? apiBranches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))
+                        : ASSET_BRANCHES.map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))}
                     </select>
                   </div>
                   <div>
