@@ -2,6 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import {
+  buildPlatformAssetsQueryParams,
+  canConfirmAssetRegistration,
+  resolveAssetOriginalValueDisplay,
+  resolveAssetStatusBadge,
+} from "./assetPresentation.ts";
 
 const accAssetsSrc = readFileSync(
   resolve(import.meta.dirname, "_pages/accountant/AccAssets.tsx"),
@@ -12,10 +18,77 @@ const accountantQuerySrc = readFileSync(
   "utf8",
 );
 
-test("AUD-FA-S1-01: usePlatformAssets preserves pagination metadata and meta.branches", () => {
+test("AUD-FA-S1-01 / Blocker E: usePlatformAssets preserves meta and receives page/filters", () => {
   assert.match(accountantQuerySrc, /return Array\.isArray\(d\) \? \{ data: d, meta: \{\} \} : d;/);
+  assert.match(accAssetsSrc, /buildPlatformAssetsQueryParams\(/);
   assert.match(accAssetsSrc, /meta\?\.branches/);
   assert.doesNotMatch(accAssetsSrc, /ASSET_BRANCHES\.map/);
+
+  const page2Params = buildPlatformAssetsQueryParams({
+    page: 2,
+    pageSize: 20,
+    search: "Espresso",
+    status: "pending_accountant",
+    category: "kitchen",
+    branchId: "branch-uuid-a",
+  });
+  assert.deepEqual(page2Params, {
+    page: 2,
+    pageSize: 20,
+    search: "Espresso",
+    status: "pending_accountant",
+    category: "kitchen",
+    branchId: "branch-uuid-a",
+  });
+});
+
+test("Blocker B: resolveAssetStatusBadge handles all backend statuses and unknown future statuses without crashing", () => {
+  for (const s of [
+    "pending_branch",
+    "pending_accountant",
+    "confirmed",
+    "active",
+    "maintenance",
+    "retired",
+    "future_custom_status",
+    "",
+  ]) {
+    const cfg = resolveAssetStatusBadge(s);
+    assert.ok(cfg.label.length > 0, `label missing for ${s}`);
+    assert.ok(cfg.cls.length > 0, `cls missing for ${s}`);
+  }
+  assert.equal(canConfirmAssetRegistration("pending_accountant"), true);
+  assert.equal(canConfirmAssetRegistration("pending_branch"), false);
+  assert.equal(canConfirmAssetRegistration("confirmed"), false);
+  assert.equal(canConfirmAssetRegistration("active"), false);
+  assert.equal(canConfirmAssetRegistration("maintenance"), false);
+  assert.equal(canConfirmAssetRegistration("retired"), false);
+  assert.equal(canConfirmAssetRegistration("future_custom_status"), false);
+});
+
+test("Blocker E6: resolveAssetOriginalValueDisplay distinguishes 12345 halalas, documented zero, and undocumented", () => {
+  const doc = resolveAssetOriginalValueDisplay({
+    originalValueDocumented: true,
+    originalValueHalalas: 12345,
+  });
+  assert.equal(doc.documented, true);
+  assert.equal(doc.sar, 123.45);
+  assert.match(doc.formatted, /123\.45/);
+
+  const zero = resolveAssetOriginalValueDisplay({
+    originalValueDocumented: true,
+    originalValueHalalas: 0,
+  });
+  assert.equal(zero.documented, true);
+  assert.equal(zero.sar, 0);
+
+  const undoc = resolveAssetOriginalValueDisplay({
+    originalValueDocumented: false,
+    originalValueHalalas: null,
+  });
+  assert.equal(undoc.documented, false);
+  assert.equal(undoc.sar, null);
+  assert.equal(undoc.formatted, "القيمة الأصلية غير موثقة");
 });
 
 test("AUD-FA-S1-04: AccAssets uses persisted server attachments instead of hardcoded placeholders", () => {

@@ -52,6 +52,12 @@ import { Btn } from "../../components/Btn";
 import { Badge } from "../../components/Badge";
 import { KpiCard } from "../../components/KpiCard";
 import type { PageProps } from "../../_shared/types";
+import {
+  buildPlatformAssetsQueryParams,
+  canConfirmAssetRegistration,
+  resolveAssetOriginalValueDisplay,
+  resolveAssetStatusBadge,
+} from "../../assetPresentation";
 
 function ExcelImportModal({
   assets,
@@ -674,7 +680,22 @@ function ExcelImportModal({
 
 export function AccAssets({ navigate }: PageProps) {
   const { t, lang, dir } = useLang();
-  const { data: apiAssetsPage } = usePlatformAssets();
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterStatus, setFilterStatus] = useState<"الكل" | string>("الكل");
+  const [filterCat, setFilterCat] = useState<"الكل" | string>("الكل");
+  const [filterBranchId, setFilterBranchId] = useState("الكل");
+  const { data: apiAssetsPage } = usePlatformAssets(
+    buildPlatformAssetsQueryParams({
+      page,
+      pageSize,
+      search: searchQuery,
+      status: filterStatus,
+      category: filterCat,
+      branchId: filterBranchId,
+    }),
+  );
   usePlatformAssetDrafts();
   const exportAssetsMut = useExportAssets();
   const uploadTemplateMut = useAdminUploadTemplate();
@@ -702,6 +723,8 @@ export function AccAssets({ navigate }: PageProps) {
     cat: AssetCat;
     branch: string;
     cost: number;
+    costFormatted: string;
+    originalValueDocumented: boolean;
     book: number;
     usefulLife: number;
     case_: "branch_upload" | "acc_register";
@@ -775,6 +798,12 @@ export function AccAssets({ navigate }: PageProps) {
               : cost;
         const serverId = String(a?.id ?? a?.publicId ?? `FA-${i + 1}`);
         const rawStatus = typeof a?.status === "string" ? a.status : "unknown";
+        const orig = resolveAssetOriginalValueDisplay({
+          originalValueDocumented: a?.originalValueDocumented,
+          originalValueHalalas: a?.originalValueHalalas,
+          costHalalas: a?.costHalalas,
+          cost: a?.cost,
+        });
         return {
           id: a?.publicId ?? a?.id ?? `FA-${i + 1}`,
           serverId,
@@ -782,6 +811,8 @@ export function AccAssets({ navigate }: PageProps) {
           cat: CAT_MAP[String(a?.cat ?? a?.category ?? "")] ?? "أخرى",
           branch: a?.branch ?? a?.branchName ?? a?.branchId ?? "—",
           cost,
+          costFormatted: orig.formatted,
+          originalValueDocumented: orig.documented,
           book,
           usefulLife: num(a?.usefulLife ?? a?.usefulLifeMonths) || 60,
           case_:
@@ -803,10 +834,6 @@ export function AccAssets({ navigate }: PageProps) {
   }, [apiAssetsList]);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [filterStatus, setFilterStatus] = useState<"الكل" | AssetStatus>(
-    "الكل",
-  );
-  const [filterCat, setFilterCat] = useState<"الكل" | AssetCat>("الكل");
   const [filterYear, setFilterYear] = useState("الكل");
   const [viewMode, setViewMode] = useState<"list" | "branch_report">("list");
   const [filterBranch, setFilterBranch] = useState("الكل");
@@ -862,6 +889,8 @@ export function AccAssets({ navigate }: PageProps) {
         cat: draft.cat as AssetCat,
         branch: br,
         cost: costPerUnit,
+        costFormatted: `${fmtAmt(costPerUnit)} ر.س`,
+        originalValueDocumented: true,
         book: costPerUnit,
         usefulLife: draft.usefulLife,
         case_: "acc_register" as const,
@@ -989,24 +1018,17 @@ export function AccAssets({ navigate }: PageProps) {
       : assets.filter((a) => a.branch === filterBranch);
   const activeDrafts = drafts.filter((d) => d.status === "draft");
 
-  const STATUS_ASSET: Record<AssetStatus, { label: string; cls: string }> = {
-    pending_branch: {
-      label: "ينتظر تأكيد الفرع",
-      cls: "bg-amber-50 text-amber-700 border border-amber-200",
-    },
-    pending_accountant: {
-      label: "ينتظر مراجعة المحاسب",
-      cls: "bg-blue-50 text-blue-700 border border-blue-200",
-    },
-    confirmed: {
-      label: "مؤكد — مكتمل",
-      cls: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    },
-    registered: {
-      label: "مسجل",
-      cls: "bg-purple-50 text-purple-700 border border-purple-200",
-    },
-  };
+  const apiMeta = (apiAssetsPage as any)?.meta ?? {};
+  const apiSummary = apiMeta?.summary ?? null;
+  const totalPages = typeof apiMeta?.totalPages === "number" ? apiMeta.totalPages : 1;
+  const totalCount = typeof apiMeta?.total === "number" ? apiMeta.total : assets.length;
+  const pendingAccountantCount = apiSummary?.pendingAccountant ?? pendingAccountant.length;
+  const pendingBranchCount = apiSummary?.pendingBranch ?? pendingBranch.length;
+  const confirmedCount = apiSummary?.confirmed ?? confirmed.length;
+  const bookValueTotalSar =
+    typeof apiSummary?.bookValueTotal === "number"
+      ? apiSummary.bookValueTotal / 100
+      : assets.reduce((s, a) => s + a.book, 0);
 
   return (
     <div className="space-y-5" dir={dir}>
@@ -1072,18 +1094,33 @@ export function AccAssets({ navigate }: PageProps) {
             <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2">
               <Search size={13} className="text-gray-400 flex-shrink-0" />
               <input
-                placeholder="اسم الأصل أو المطعم أو المسؤول..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="اسم الأصل أو الكود أو المسؤول..."
                 className="flex-1 text-sm outline-none"
               />
             </div>
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              العلامة التجارية
+              الفرع
             </label>
-            <select className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
-              {["الكل"].map((b) => (
-                <option key={b}>{b}</option>
+            <select
+              value={filterBranchId}
+              onChange={(e) => {
+                setFilterBranchId(e.target.value);
+                setPage(1);
+              }}
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
+            >
+              <option value="الكل">الكل</option>
+              {apiBranches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
               ))}
             </select>
           </div>
@@ -1091,10 +1128,19 @@ export function AccAssets({ navigate }: PageProps) {
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
               الفئة
             </label>
-            <select className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
-              {["الكل", "معدات", "أجهزة", "مركبات", "أثاث", "تجهيزات"].map(
+            <select
+              value={filterCat}
+              onChange={(e) => {
+                setFilterCat(e.target.value);
+                setPage(1);
+              }}
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
+            >
+              {["الكل", "معدات", "تقنية", "أثاث", "مركبات", "أخرى"].map(
                 (c) => (
-                  <option key={c}>{c}</option>
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
                 ),
               )}
             </select>
@@ -1367,28 +1413,28 @@ export function AccAssets({ navigate }: PageProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
           label="بانتظار مراجعتي"
-          value={String(pendingAccountant.length)}
+          value={String(pendingAccountantCount)}
           sub="رُفعت من الفروع"
           icon={<Clock size={18} className="text-blue-600" />}
           accent="blue"
         />
         <KpiCard
           label="بانتظار تأكيد الفرع"
-          value={String(pendingBranch.length)}
+          value={String(pendingBranchCount)}
           sub="سجّلها المحاسب"
           icon={<Smartphone size={18} className="text-amber-600" />}
           accent="amber"
         />
         <KpiCard
           label="مؤكد ومسجّل"
-          value={String(confirmed.length)}
+          value={String(confirmedCount)}
           sub="تمت الموافقة"
           icon={<CheckCircle2 size={18} className="text-emerald-600" />}
           accent="emerald"
         />
         <KpiCard
           label="القيمة الدفترية"
-          value={`${(assets.reduce((s, a) => s + a.book, 0) / 1000).toFixed(0)}K`}
+          value={`${(bookValueTotalSar / 1000).toFixed(0)}K`}
           sub="ر.س — كل الأصول"
           icon={<Building2 size={18} className="text-purple-600" />}
           accent="purple"
@@ -1481,7 +1527,10 @@ export function AccAssets({ navigate }: PageProps) {
                     </thead>
                     <tbody className="divide-y divide-gray-50">
                       {brAssets.map((a) => {
-                        const cfg = STATUS_ASSET[a.status];
+                        const cfg = resolveAssetStatusBadge(
+                          a.status,
+                          a.statusLabelAr,
+                        );
                         return (
                           <tr key={a.id} className="hover:bg-gray-50/60">
                             <td className="px-4 py-3">
@@ -1645,21 +1694,25 @@ export function AccAssets({ navigate }: PageProps) {
                 </label>
                 <select
                   value={filterStatus}
-                  onChange={(e) =>
-                    setFilterStatus(e.target.value as "الكل" | AssetStatus)
-                  }
+                  onChange={(e) => {
+                    setFilterStatus(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
                 >
-                  <option value="الكل">الكل — {assets.length} أصل</option>
+                  <option value="الكل">الكل — {totalCount} أصل</option>
                   <option value="pending_accountant">
-                    ينتظر مراجعة المحاسب ({pendingAccountant.length})
+                    ينتظر مراجعة المحاسب ({pendingAccountantCount})
                   </option>
                   <option value="pending_branch">
-                    ينتظر تأكيد الفرع ({pendingBranch.length})
+                    ينتظر تأكيد الفرع ({pendingBranchCount})
                   </option>
                   <option value="confirmed">
-                    مؤكد — مكتمل ({confirmed.length})
+                    مؤكد — مكتمل ({confirmedCount})
                   </option>
+                  <option value="active">نشط</option>
+                  <option value="maintenance">صيانة</option>
+                  <option value="retired">مستبعد</option>
                 </select>
               </div>
               <div>
@@ -1728,7 +1781,7 @@ export function AccAssets({ navigate }: PageProps) {
             </div>
             {displayedAssets.map((a) => {
               const isExpanded = expandedId === a.id;
-              const cfg = STATUS_ASSET[a.status];
+              const cfg = resolveAssetStatusBadge(a.status, a.statusLabelAr);
               return (
                 <div
                   key={a.id}
@@ -1782,7 +1835,7 @@ export function AccAssets({ navigate }: PageProps) {
                     </div>
                     <div className="text-left text-sm">
                       <p className="font-mono font-bold text-gray-800">
-                        {fmtAmt(a.cost)} ر.س
+                        {a.costFormatted}
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">
                         دفترية: {fmtAmt(a.book)} ر.س
@@ -1808,10 +1861,10 @@ export function AccAssets({ navigate }: PageProps) {
                         </div>
                         <div className="bg-white rounded-xl border border-gray-100 p-3">
                           <p className="text-[10px] font-semibold text-gray-400 mb-1">
-                            التكلفة
+                            التكلفة الأصلية
                           </p>
                           <p className="text-sm font-bold font-mono">
-                            {fmtAmt(a.cost)} ر.س
+                            {a.costFormatted}
                           </p>
                         </div>
                         <div className="bg-white rounded-xl border border-gray-100 p-3">
@@ -1888,7 +1941,7 @@ export function AccAssets({ navigate }: PageProps) {
                       </div>
 
                       {/* Workflow state actions */}
-                      {a.status === "pending_accountant" && (
+                      {canConfirmAssetRegistration(a.status) && (
                         <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-start gap-3">
                           <Smartphone
                             size={16}
@@ -1949,6 +2002,29 @@ export function AccAssets({ navigate }: PageProps) {
               );
             })}
           </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between bg-white rounded-xl border border-gray-100 shadow-sm px-5 py-3">
+              <span className="text-xs text-gray-500">
+                صفحة {page} من {totalPages} ({totalCount} أصل)
+              </span>
+              <div className="flex items-center gap-2">
+                <Btn
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  السابق
+                </Btn>
+                <Btn
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  التالي
+                </Btn>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
