@@ -36,6 +36,8 @@ import {
   useCreatePlatformAsset,
   useConfirmPlatformAsset,
   usePatchAsset,
+  useTransferPlatformAssetCustody,
+  usePlatformAssetCustodyEmployees,
   useImportAssets,
 } from "../../../../../api/queries";
 import { api } from "../../../../../api/client";
@@ -712,6 +714,7 @@ export function AccAssets({ navigate }: PageProps) {
   const createAssetMut = useCreatePlatformAsset();
   const confirmAssetMut = useConfirmPlatformAsset();
   const patchAssetMut = usePatchAsset();
+  const transferCustodyMut = useTransferPlatformAssetCustody();
   const { drafts, discardDraft, confirmDraft } = useContext(AssetDraftContext);
   type AssetStatus =
     | "pending_branch"
@@ -725,6 +728,7 @@ export function AccAssets({ navigate }: PageProps) {
     to: string;
     note: string;
     by: string;
+    actorName?: string | null;
   }
   interface AssetEntry {
     id: string;
@@ -744,6 +748,7 @@ export function AccAssets({ navigate }: PageProps) {
     submittedBy: string;
     date: string;
     custodian: string;
+    custodianId: string | null;
     history: TransferLog[];
     // Server-provided display strings — prefer these over the local maps so live
     // statuses (active/maintenance/retired) and categories (kitchen/…) render right.
@@ -837,7 +842,15 @@ export function AccAssets({ navigate }: PageProps) {
           submittedBy: a?.submittedBy ?? "—",
           date: a?.purchaseDate ?? a?.date ?? a?.createdAt ?? "—",
           custodian: a?.custodian ?? "قيد التعيين",
-          history: Array.isArray(a?.history) ? a.history : [],
+          custodianId: a?.custodianId ?? null,
+          history: Array.isArray(a?.history)
+            ? a.history.map((item: any) => ({
+                ...item,
+                from: item.from ?? "—",
+                to: item.to ?? "—",
+                by: item.by ?? "—",
+              }))
+            : [],
           statusLabelAr: a?.statusLabelAr ?? undefined,
           categoryLabelAr: a?.categoryLabelAr ?? undefined,
           purchaseDate: a?.purchaseDate ?? undefined,
@@ -878,7 +891,10 @@ export function AccAssets({ navigate }: PageProps) {
     notes: "",
   });
   const [addSent, setAddSent] = useState(false);
-  const [transferForm, setTransferForm] = useState({ to: "", note: "" });
+  const [transferForm, setTransferForm] = useState({ employeeId: "", note: "" });
+  const [transferRequestKey, setTransferRequestKey] = useState("");
+  const transferAsset = assets.find((a) => a.serverId === showTransfer || a.id === showTransfer);
+  const { data: transferEmployees = [] } = usePlatformAssetCustodyEmployees(transferAsset?.branchId ?? undefined);
 
   const [reviewingDraft, setReviewingDraft] = useState<string | null>(null);
 
@@ -926,6 +942,7 @@ export function AccAssets({ navigate }: PageProps) {
         submittedBy: "المحاسب — تحويل من مصروف",
         date: "اليوم",
         custodian: draft.custodian,
+        custodianId: null,
         history: [
           {
             date: "اليوم",
@@ -1000,29 +1017,28 @@ export function AccAssets({ navigate }: PageProps) {
       },
     );
   };
+  const openTransfer = (id: string) => {
+    setTransferForm({ employeeId: "", note: "" });
+    setTransferRequestKey(crypto.randomUUID());
+    setShowTransfer(id);
+  };
   const submitTransfer = (id: string) => {
-    patchAssetMut.mutate({
-      id,
-      patch: {
-        custodian: transferForm.to,
-        note: transferForm.note || "نقل عهدة",
+    const asset = assets.find((a) => a.serverId === id || a.id === id);
+    if (!asset || !transferForm.employeeId || !transferRequestKey) return;
+    transferCustodyMut.mutate(
+      {
+        assetId: asset.serverId,
+        fromEmployeeId: asset.custodianId,
+        employeeId: transferForm.employeeId,
+        reason: transferForm.note.trim() || "نقل عهدة",
+        requestKey: transferRequestKey,
       },
-    });
-    setAssets((p) =>
-      p.map((a) => {
-        if (a.serverId !== id && a.id !== id) return a;
-        const t: TransferLog = {
-          date: "اليوم",
-          from: a.custodian,
-          to: transferForm.to,
-          note: transferForm.note || "نقل عهدة",
-          by: "المحاسب",
-        };
-        return { ...a, custodian: transferForm.to, history: [...a.history, t] };
-      }),
+      { onSuccess: () => {
+          setShowTransfer(null);
+          setTransferForm({ employeeId: "", note: "" });
+          setTransferRequestKey("");
+        } },
     );
-    setShowTransfer(null);
-    setTransferForm({ to: "", note: "" });
   };
 
   const pendingAccountant = assets.filter(
@@ -1726,7 +1742,7 @@ export function AccAssets({ navigate }: PageProps) {
                               <div className="flex-1 bg-white rounded-lg border border-indigo-100 px-3 py-2">
                                 <div className="flex items-center justify-between">
                                   <span className="font-bold text-gray-700">
-                                    {h.date} — {h.by}
+                                    {h.date} — {h.actorName || h.by}
                                   </span>
                                   {h.from !== "—" && (
                                     <span className="text-[10px] text-gray-400">
@@ -1743,7 +1759,7 @@ export function AccAssets({ navigate }: PageProps) {
                           ))}
                         </div>
                         <div className="mt-3 flex gap-2">
-                          <Btn size="sm" onClick={() => setShowTransfer(a.serverId)}>
+                          <Btn size="sm" onClick={() => openTransfer(a.serverId)}>
                             <ArrowLeftRight size={11} />{" "}
                             {t("نقل عهدة", "Transfer Custody")}
                           </Btn>
@@ -2022,7 +2038,7 @@ export function AccAssets({ navigate }: PageProps) {
                             📋 سجل العهدة والنقل
                           </p>
                           <button
-                            onClick={() => setShowTransfer(a.serverId)}
+                            onClick={() => openTransfer(a.serverId)}
                             className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
                           >
                             <ArrowLeftRight size={11} /> نقل عهدة
@@ -2042,7 +2058,7 @@ export function AccAssets({ navigate }: PageProps) {
                               <div className="flex-1 bg-white rounded-lg border border-gray-100 px-3 py-2">
                                 <div className="flex items-center justify-between">
                                   <span className="font-bold text-gray-700">
-                                    {h.date} · {h.by}
+                                    {h.date} · {h.actorName || h.by}
                                   </span>
                                   {h.from !== "—" && (
                                     <span className="text-[10px] text-gray-400 font-mono">
@@ -2390,22 +2406,26 @@ export function AccAssets({ navigate }: PageProps) {
                 <div className="text-center flex-1">
                   <p className="text-[10px] text-gray-500 mb-0.5">الجديد</p>
                   <p className="font-bold text-indigo-700 text-sm">
-                    {transferForm.to || "—"}
+                    {transferEmployees.find((employee) => employee.id === transferForm.employeeId)?.name || "—"}
                   </p>
                 </div>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">
-                  اسم المسؤول الجديد *
+                  الموظف الجديد *
                 </label>
-                <input
-                  value={transferForm.to}
-                  onChange={(e) =>
-                    setTransferForm((p) => ({ ...p, to: e.target.value }))
-                  }
-                  placeholder="اسم الموظف أو مدير الفرع الجديد"
+                <select
+                  value={transferForm.employeeId}
+                  onChange={(e) => setTransferForm((p) => ({ ...p, employeeId: e.target.value }))}
                   className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:border-indigo-400 outline-none"
-                />
+                >
+                  <option value="">اختر موظفًا</option>
+                  {transferEmployees.filter((employee) => employee.status === "active" && employee.branchId === transferAsset?.branchId).map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.name} — {employee.empNumber || employee.id.slice(0, 8)}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">
@@ -2427,7 +2447,7 @@ export function AccAssets({ navigate }: PageProps) {
                 <Btn
                   variant="primary"
                   onClick={() => submitTransfer(showTransfer)}
-                  disabled={!transferForm.to}
+                  disabled={!transferForm.employeeId || transferCustodyMut.isPending}
                 >
                   <ArrowLeftRight size={13} />{" "}
                   {t("تأكيد النقل وتوثيقه", "Confirm & Document Transfer")}

@@ -608,6 +608,20 @@ export interface PlatformAsset {
   cost: number;
   usefulLifeMonths: number;
   custodian?: string;
+  custodianId?: string | null;
+  history?: Array<{
+    id: string;
+    fromEmployeeId: string | null;
+    toEmployeeId: string | null;
+    fromBranchId?: string | null;
+    toBranchId?: string | null;
+    from: string | null;
+    to: string;
+    note: string;
+    by: string;
+    actorName?: string | null;
+    date: string;
+  }>;
   status: "pending_branch" | "pending_accountant" | "confirmed" | string;
   notes?: string;
   createdAt?: string;

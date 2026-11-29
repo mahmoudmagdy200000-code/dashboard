@@ -108,7 +108,7 @@ test("AUD-FA-S1-07: AccAssets uses serverId, caseType, real status, and no optim
   assert.match(accAssetsSrc, /serverId:\s*string;/);
   assert.match(accAssetsSrc, /const serverId = String\(a\?\.id \?\? a\?\.publicId/);
   assert.match(accAssetsSrc, /onClick=\{\(\) => confirmAsset\(a\.serverId\)\}/);
-  assert.match(accAssetsSrc, /onClick=\{\(\) => setShowTransfer\(a\.serverId\)\}/);
+  assert.match(accAssetsSrc, /onClick=\{\(\) => openTransfer\(a\.serverId\)\}/);
   assert.match(accAssetsSrc, /setAssetAttach\(\{ assetId: a\.serverId, name: a\.name \}\)/);
   assert.match(accAssetsSrc, /a\.serverId === showTransfer \|\| a\.id === showTransfer/);
   assert.match(accAssetsSrc, /a\?\.caseType \?\? a\?\.case_/);
@@ -222,4 +222,13 @@ test("R5 branch identity: same-name branches group, total, report, and select in
   assert.match(accAssetsSrc, /groupAssetsByBranchId\(assets\)/);
   assert.match(accAssetsSrc, /findBranchReportSummaryById\(/);
   assert.match(accAssetsSrc, /selectAssetsByBranchId\(/);
+});
+
+test("Stage 2 FA-17: custody transfer uses employee UUIDs and the authorized persisted endpoint", () => {
+  assert.match(accountantQuerySrc, /api\.post<unknown>\(\s*`\/accountant\/assets\/\$\{encodeURIComponent\(assetId\)\}\/custody-transfer`/);
+  assert.match(accountantQuerySrc, /qc\.invalidateQueries\(\{ queryKey: \["platform", "accountant", "assets"\] \}\)/);
+  assert.match(accAssetsSrc, /assetId: asset\.serverId,[\s\S]{0,180}fromEmployeeId: asset\.custodianId,[\s\S]{0,120}employeeId: transferForm\.employeeId/);
+  assert.match(accAssetsSrc, /requestKey: transferRequestKey/);
+  assert.match(accAssetsSrc, /employee\.name\} — \{employee\.empNumber \|\| employee\.id\.slice\(0, 8\)\}/);
+  assert.doesNotMatch(accAssetsSrc, /usePatchAsset\([^)]*\)[\s\S]{0,300}custodian/);
 });

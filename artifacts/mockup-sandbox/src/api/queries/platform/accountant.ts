@@ -18,6 +18,7 @@ import type {
   PlatformReminderRule,
   PlatformShift,
 } from "../../types/platform";
+import type { Employee } from "../../types/company";
 import {
   queryKeys,
   type PlatformAccountantOpsFilter,
@@ -130,6 +131,44 @@ export function usePlatformAssets(filter: PlatformAssetsFilter = {}) {
       );
       const d = res.data;
       return Array.isArray(d) ? { data: d, meta: {} } : d;
+    },
+  });
+}
+
+export function useTransferPlatformAssetCustody() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: {
+      assetId: string;
+      fromEmployeeId: string | null;
+      employeeId: string;
+      reason: string;
+      requestKey: string;
+    }) => {
+      const { assetId, ...payload } = body;
+      const res = await api.post<unknown>(
+        `/accountant/assets/${encodeURIComponent(assetId)}/custody-transfer`,
+        payload,
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["platform", "accountant", "assets"] });
+      toast.success("تم توثيق نقل العهدة");
+    },
+    onError: (e) => toast.error(getErrorMessage(e, "ar")),
+  });
+}
+
+export function usePlatformAssetCustodyEmployees(branchId?: string) {
+  return useQuery({
+    queryKey: ["platform", "accountant", "asset-custody-employees", branchId ?? ""],
+    enabled: Boolean(branchId),
+    queryFn: async () => {
+      const res = await api.get<Page<Employee> | Employee[]>("/accountant/employees", {
+        params: { branchId, pageSize: 100 },
+      });
+      return Array.isArray(res.data) ? res.data : (res.data.data ?? []);
     },
   });
 }
