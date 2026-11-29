@@ -117,6 +117,53 @@ export function resolveAssetOriginalValueDisplay(row: {
   };
 }
 
+export const ASSET_CATEGORY_OPTIONS: ReadonlyArray<{
+  value: string;
+  labelAr: string;
+  icon: string;
+}> = [
+  { value: "kitchen", labelAr: "معدات مطبخ", icon: "🍳" },
+  { value: "tech", labelAr: "تقنية وأجهزة", icon: "💻" },
+  { value: "furniture", labelAr: "أثاث ومفروشات", icon: "🪑" },
+  { value: "vehicles", labelAr: "مركبات", icon: "🚚" },
+  { value: "construction", labelAr: "صيانة وإنشاءات", icon: "🏗️" },
+  { value: "electrical", labelAr: "معدات كهربائية", icon: "⚡" },
+  { value: "smallwares", labelAr: "أدوات تشغيل ومستهلكات", icon: "🧰" },
+  { value: "software", labelAr: "برمجيات وتراخيص", icon: "💿" },
+  { value: "other", labelAr: "أخرى", icon: "📦" },
+];
+
+const LEGACY_CATEGORY_TO_CANONICAL: Record<string, string> = {
+  "معدات مطبخ": "kitchen",
+  معدات: "kitchen",
+  "تقنية وأجهزة": "tech",
+  تقنية: "tech",
+  "أثاث ومفروشات": "furniture",
+  أثاث: "furniture",
+  مركبات: "vehicles",
+  "صيانة وإنشاءات": "construction",
+  "معدات كهربائية": "electrical",
+  "أدوات تشغيل ومستهلكات": "smallwares",
+  "برمجيات وتراخيص": "software",
+  أخرى: "other",
+};
+
+export function resolveCategoryQueryValue(category: string): string | undefined {
+  const trimmed = category.trim();
+  if (!trimmed || trimmed === "الكل" || trimmed === "all") {
+    return undefined;
+  }
+  return LEGACY_CATEGORY_TO_CANONICAL[trimmed] ?? trimmed;
+}
+
+export interface BranchReportSummaryRow {
+  branchId: string | null;
+  branchName: string;
+  count: number;
+  totalCostHalalas: number;
+  totalBookHalalas: number;
+}
+
 export function buildPlatformAssetsQueryParams(input: {
   page: number;
   pageSize: number;
@@ -124,6 +171,8 @@ export function buildPlatformAssetsQueryParams(input: {
   status: string;
   category: string;
   branchId: string;
+  brandId?: string;
+  year?: string;
 }): PlatformAssetsFilter {
   const params: PlatformAssetsFilter = {
     page: input.page,
@@ -134,11 +183,18 @@ export function buildPlatformAssetsQueryParams(input: {
   if (input.status && input.status !== "الكل" && input.status !== "all") {
     params.status = input.status as PlatformAssetsFilter["status"];
   }
-  if (input.category && input.category !== "الكل" && input.category !== "all") {
-    params.category = input.category;
+  const canonicalCat = resolveCategoryQueryValue(input.category);
+  if (canonicalCat) {
+    params.category = canonicalCat;
   }
   if (input.branchId && input.branchId !== "الكل" && input.branchId !== "all") {
     params.branchId = input.branchId;
+  }
+  if (input.brandId && input.brandId !== "الكل" && input.brandId !== "all") {
+    params.brandId = input.brandId;
+  }
+  if (input.year && input.year !== "الكل" && input.year !== "all") {
+    params.year = input.year;
   }
   return params;
 }

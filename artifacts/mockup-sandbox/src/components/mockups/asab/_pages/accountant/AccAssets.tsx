@@ -53,6 +53,8 @@ import { Badge } from "../../components/Badge";
 import { KpiCard } from "../../components/KpiCard";
 import type { PageProps } from "../../_shared/types";
 import {
+  ASSET_CATEGORY_OPTIONS,
+  type BranchReportSummaryRow,
   buildPlatformAssetsQueryParams,
   canConfirmAssetRegistration,
   resolveAssetOriginalValueDisplay,
@@ -686,6 +688,8 @@ export function AccAssets({ navigate }: PageProps) {
   const [filterStatus, setFilterStatus] = useState<"الكل" | string>("الكل");
   const [filterCat, setFilterCat] = useState<"الكل" | string>("الكل");
   const [filterBranchId, setFilterBranchId] = useState("الكل");
+  const [filterBrandId, setFilterBrandId] = useState("الكل");
+  const [filterYear, setFilterYear] = useState("الكل");
   const { data: apiAssetsPage } = usePlatformAssets(
     buildPlatformAssetsQueryParams({
       page,
@@ -694,6 +698,8 @@ export function AccAssets({ navigate }: PageProps) {
       status: filterStatus,
       category: filterCat,
       branchId: filterBranchId,
+      brandId: filterBrandId,
+      year: filterYear,
     }),
   );
   usePlatformAssetDrafts();
@@ -834,7 +840,6 @@ export function AccAssets({ navigate }: PageProps) {
   }, [apiAssetsList]);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [filterYear, setFilterYear] = useState("الكل");
   const [viewMode, setViewMode] = useState<"list" | "branch_report">("list");
   const [filterBranch, setFilterBranch] = useState("الكل");
   const [assetAttach, setAssetAttach] = useState<{
@@ -915,11 +920,25 @@ export function AccAssets({ navigate }: PageProps) {
     setReviewingDraft(null);
   };
 
-  const apiBranches: Array<{ id: string; name: string }> = Array.isArray(
+  const apiBranches: Array<{ id: string; name: string; brandId?: string | null }> = Array.isArray(
     (apiAssetsPage as any)?.meta?.branches,
   )
     ? (apiAssetsPage as any).meta.branches
     : [];
+  const apiBrands: Array<{ id: string; name: string }> = Array.isArray(
+    (apiAssetsPage as any)?.meta?.brands,
+  )
+    ? (apiAssetsPage as any).meta.brands
+    : [];
+  const scopedApiBranches =
+    filterBrandId === "الكل"
+      ? apiBranches
+      : apiBranches.filter((b) => !b.brandId || b.brandId === filterBrandId);
+  const apiBranchReport: BranchReportSummaryRow[] | null = Array.isArray(
+    (apiAssetsPage as any)?.meta?.branchReport,
+  )
+    ? (apiAssetsPage as any).meta.branchReport
+    : null;
 
   const submitNewAsset = () => {
     if (!newAsset.name.trim() || !newAsset.branch.trim()) return;
@@ -1001,16 +1020,8 @@ export function AccAssets({ navigate }: PageProps) {
   );
   const pendingBranch = assets.filter((a) => a.status === "pending_branch");
   const confirmed = assets.filter((a) => a.status === "confirmed");
-  const displayedAssets = assets.filter((a) => {
-    if (filterStatus !== "الكل" && a.status !== filterStatus) return false;
-    if (filterCat !== "الكل" && a.cat !== filterCat) return false;
-    if (filterYear !== "الكل") {
-      // Year from the real purchaseDate (YYYY-…) — not a hardcoded id list.
-      if ((a.purchaseDate ?? a.date ?? "").slice(0, 4) !== filterYear)
-        return false;
-    }
-    return true;
-  });
+  // Server performs status, category, brand, branch, year, and search filtering.
+  const displayedAssets = assets;
   const ASSET_BRANCHES = [...new Set(assets.map((a) => a.branch))];
   const branchFiltered =
     filterBranch === "الكل"
@@ -1086,7 +1097,7 @@ export function AccAssets({ navigate }: PageProps) {
 
       {/* Brand filter bar for assets */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
               بحث بالاسم أو المطعم
@@ -1106,6 +1117,36 @@ export function AccAssets({ navigate }: PageProps) {
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
+              العلامة التجارية
+            </label>
+            <select
+              value={filterBrandId}
+              onChange={(e) => {
+                const nextBrand = e.target.value;
+                setFilterBrandId(nextBrand);
+                if (
+                  nextBrand !== "الكل" &&
+                  filterBranchId !== "الكل" &&
+                  !apiBranches.some(
+                    (b) => b.id === filterBranchId && b.brandId === nextBrand,
+                  )
+                ) {
+                  setFilterBranchId("الكل");
+                }
+                setPage(1);
+              }}
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
+            >
+              <option value="الكل">الكل</option>
+              {apiBrands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-gray-500 block mb-1">
               الفرع
             </label>
             <select
@@ -1117,7 +1158,7 @@ export function AccAssets({ navigate }: PageProps) {
               className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
             >
               <option value="الكل">الكل</option>
-              {apiBranches.map((b) => (
+              {scopedApiBranches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
@@ -1136,13 +1177,12 @@ export function AccAssets({ navigate }: PageProps) {
               }}
               className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
             >
-              {["الكل", "معدات", "تقنية", "أثاث", "مركبات", "أخرى"].map(
-                (c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ),
-              )}
+              <option value="الكل">الكل</option>
+              {ASSET_CATEGORY_OPTIONS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.icon} {c.labelAr}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -1461,8 +1501,11 @@ export function AccAssets({ navigate }: PageProps) {
                     className={`text-[9px] px-1.5 rounded-full font-bold ${filterBranch === b ? "bg-white text-indigo-700" : "bg-gray-100 text-gray-600"}`}
                   >
                     {b === "الكل"
-                      ? assets.length
-                      : assets.filter((a) => a.branch === b).length}
+                      ? (apiBranchReport
+                          ? apiBranchReport.reduce((s, r) => s + r.count, 0)
+                          : assets.length)
+                      : (apiBranchReport?.find((r) => r.branchName === b)?.count ??
+                          assets.filter((a) => a.branch === b).length)}
                   </span>
                 </button>
               ))}
@@ -1474,8 +1517,18 @@ export function AccAssets({ navigate }: PageProps) {
             (br) => {
               const brAssets = assets.filter((a) => a.branch === br);
               if (!brAssets.length) return null;
-              const totalCost = brAssets.reduce((s, a) => s + a.cost, 0);
-              const totalBook = brAssets.reduce((s, a) => s + a.book, 0);
+              const reportRow = apiBranchReport?.find(
+                (r) => r.branchName === br,
+              );
+              const totalCost = reportRow
+                ? reportRow.totalCostHalalas / 100
+                : brAssets.reduce((s, a) => s + a.cost, 0);
+              const totalBook = reportRow
+                ? reportRow.totalBookHalalas / 100
+                : brAssets.reduce((s, a) => s + a.book, 0);
+              const displayCount = reportRow
+                ? reportRow.count
+                : brAssets.length;
               return (
                 <div
                   key={br}
@@ -1487,7 +1540,7 @@ export function AccAssets({ navigate }: PageProps) {
                         {br}
                       </h3>
                       <p className="text-[11px] text-indigo-600 mt-0.5">
-                        {brAssets.length} أصل · تكلفة إجمالية:{" "}
+                        {displayCount} أصل · تكلفة إجمالية:{" "}
                         <span className="font-mono font-bold">
                           {fmtAmt(totalCost)} ر.س
                         </span>{" "}
@@ -1495,6 +1548,7 @@ export function AccAssets({ navigate }: PageProps) {
                         <span className="font-mono font-bold">
                           {fmtAmt(totalBook)} ر.س
                         </span>
+                        {!reportRow && " (الصفحة الحالية فقط)"}
                       </p>
                     </div>
                   </div>
@@ -1553,8 +1607,10 @@ export function AccAssets({ navigate }: PageProps) {
                                 {a.categoryLabelAr ?? a.cat}
                               </Badge>
                             </td>
-                            <td className="px-4 py-3 text-center font-mono font-bold text-gray-800">
-                              {fmtAmt(a.cost)}
+                            <td
+                              className={`px-4 py-3 text-center font-mono font-bold ${a.originalValueDocumented ? "text-gray-800" : "text-amber-700 font-sans text-[11px]"}`}
+                            >
+                              {a.costFormatted}
                             </td>
                             <td className="px-4 py-3 text-center font-mono text-gray-600">
                               {fmtAmt(a.book)}
@@ -1721,17 +1777,16 @@ export function AccAssets({ navigate }: PageProps) {
                 </label>
                 <select
                   value={filterCat}
-                  onChange={(e) =>
-                    setFilterCat(e.target.value as "الكل" | AssetCat)
-                  }
+                  onChange={(e) => {
+                    setFilterCat(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
                 >
                   <option value="الكل">{t("الكل", "All")}</option>
-                  {(
-                    ["معدات", "تقنية", "أثاث", "مركبات", "أخرى"] as AssetCat[]
-                  ).map((c) => (
-                    <option key={c} value={c}>
-                      {CAT_ICON[c]} {c}
+                  {ASSET_CATEGORY_OPTIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.icon} {c.labelAr}
                     </option>
                   ))}
                 </select>
@@ -1742,23 +1797,35 @@ export function AccAssets({ navigate }: PageProps) {
                 </label>
                 <select
                   value={filterYear}
-                  onChange={(e) => setFilterYear(e.target.value)}
+                  onChange={(e) => {
+                    setFilterYear(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
                 >
-                  {["الكل", "2025", "2024", "2023", "2022"].map((y) => (
-                    <option key={y}>{y}</option>
+                  {["الكل", "2026", "2025", "2024", "2023", "2022"].map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
                   ))}
                 </select>
               </div>
               <div className="flex items-end">
                 {(filterStatus !== "الكل" ||
                   filterCat !== "الكل" ||
-                  filterYear !== "الكل") && (
+                  filterYear !== "الكل" ||
+                  filterBrandId !== "الكل" ||
+                  filterBranchId !== "الكل" ||
+                  searchQuery !== "") && (
                   <button
                     onClick={() => {
                       setFilterStatus("الكل");
                       setFilterCat("الكل");
                       setFilterYear("الكل");
+                      setFilterBrandId("الكل");
+                      setFilterBranchId("الكل");
+                      setSearchQuery("");
+                      setPage(1);
                     }}
                     className="text-xs text-purple-600 hover:underline flex items-center gap-1 pb-2"
                   >

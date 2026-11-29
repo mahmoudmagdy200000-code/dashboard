@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  ASSET_CATEGORY_OPTIONS,
   buildPlatformAssetsQueryParams,
   canConfirmAssetRegistration,
   resolveAssetOriginalValueDisplay,
   resolveAssetStatusBadge,
+  resolveCategoryQueryValue,
 } from "./assetPresentation.ts";
 
 const accAssetsSrc = readFileSync(
@@ -107,4 +109,39 @@ test("AUD-FA-S1-07: AccAssets uses serverId, caseType, real status, and no optim
   assert.match(accAssetsSrc, /a\.serverId === showTransfer \|\| a\.id === showTransfer/);
   assert.match(accAssetsSrc, /a\?\.caseType \?\? a\?\.case_/);
   assert.doesNotMatch(accAssetsSrc, /STATUSES\.includes\(a\?\.status\)\s*\?\s*a\.status\s*:\s*"pending_accountant"/);
+});
+
+test("R4 Query Contract: canonical categories, brand/year server params, page reset, branchReport, and original value", () => {
+  assert.equal(resolveCategoryQueryValue("kitchen"), "kitchen");
+  assert.equal(resolveCategoryQueryValue("معدات مطبخ"), "kitchen");
+  assert.equal(resolveCategoryQueryValue("الكل"), undefined);
+  assert.ok(ASSET_CATEGORY_OPTIONS.some((c) => c.value === "kitchen" && c.labelAr === "معدات مطبخ"));
+
+  const combo = buildPlatformAssetsQueryParams({
+    page: 1,
+    pageSize: 20,
+    search: "",
+    status: "pending_accountant",
+    category: "معدات مطبخ",
+    branchId: "branch-uuid-b",
+    brandId: "brand-uuid-2",
+    year: "2025",
+  });
+  assert.deepEqual(combo, {
+    page: 1,
+    pageSize: 20,
+    status: "pending_accountant",
+    category: "kitchen",
+    branchId: "branch-uuid-b",
+    brandId: "brand-uuid-2",
+    year: "2025",
+  });
+
+  // AccAssets uses canonical options, brand/year filters, server branchReport, and a.costFormatted in branch report
+  assert.match(accAssetsSrc, /ASSET_CATEGORY_OPTIONS\.map/);
+  assert.match(accAssetsSrc, /meta\?\.brands/);
+  assert.match(accAssetsSrc, /meta\?\.branchReport/);
+  assert.match(accAssetsSrc, /const displayedAssets = assets;/);
+  assert.doesNotMatch(accAssetsSrc, /fmtAmt\(a\.cost\)/);
+  assert.match(accAssetsSrc, /\{a\.costFormatted\}/);
 });
