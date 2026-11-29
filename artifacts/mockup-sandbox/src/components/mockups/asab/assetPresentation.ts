@@ -162,6 +162,7 @@ export interface BranchReportSummaryRow {
   count: number;
   totalCostHalalas: number;
   totalBookHalalas: number;
+  undocumentedCount: number;
 }
 
 export function buildPlatformAssetsQueryParams(input: {

@@ -141,6 +141,11 @@ test("R4 Query Contract: canonical categories, brand/year server params, page re
   assert.match(accAssetsSrc, /ASSET_CATEGORY_OPTIONS\.map/);
   assert.match(accAssetsSrc, /meta\?\.brands/);
   assert.match(accAssetsSrc, /meta\?\.branchReport/);
+  assert.match(accAssetsSrc, /const documentedAssets = brAssets\.filter/);
+  assert.match(accAssetsSrc, /brAssets\.filter\(\(a\) => !a\.originalValueDocumented\)\.length/);
+  assert.match(accAssetsSrc, /reportRow\.undocumentedCount/);
+  assert.match(accAssetsSrc, /documented original value total/);
+  assert.match(accAssetsSrc, /displayed page preview only/);
   assert.match(accAssetsSrc, /const displayedAssets = assets;/);
   assert.doesNotMatch(accAssetsSrc, /fmtAmt\(a\.cost\)/);
   assert.match(accAssetsSrc, /\{a\.costFormatted\}/);

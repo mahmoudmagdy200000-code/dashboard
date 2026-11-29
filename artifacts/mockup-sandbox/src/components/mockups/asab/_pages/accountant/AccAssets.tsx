@@ -1520,9 +1520,15 @@ export function AccAssets({ navigate }: PageProps) {
               const reportRow = apiBranchReport?.find(
                 (r) => r.branchName === br,
               );
+              const documentedAssets = brAssets.filter(
+                (a) => a.originalValueDocumented,
+              );
               const totalCost = reportRow
                 ? reportRow.totalCostHalalas / 100
-                : brAssets.reduce((s, a) => s + a.cost, 0);
+                : documentedAssets.reduce((s, a) => s + a.cost, 0);
+              const undocumentedCount = reportRow
+                ? reportRow.undocumentedCount
+                : brAssets.filter((a) => !a.originalValueDocumented).length;
               const totalBook = reportRow
                 ? reportRow.totalBookHalalas / 100
                 : brAssets.reduce((s, a) => s + a.book, 0);
@@ -1540,7 +1546,7 @@ export function AccAssets({ navigate }: PageProps) {
                         {br}
                       </h3>
                       <p className="text-[11px] text-indigo-600 mt-0.5">
-                        {displayCount} أصل · تكلفة إجمالية:{" "}
+                        {displayCount} أصل · {t("إجمالي القيمة الأصلية الموثقة", "documented original value total")}:{" "}
                         <span className="font-mono font-bold">
                           {fmtAmt(totalCost)} ر.س
                         </span>{" "}
@@ -1548,7 +1554,12 @@ export function AccAssets({ navigate }: PageProps) {
                         <span className="font-mono font-bold">
                           {fmtAmt(totalBook)} ر.س
                         </span>
-                        {!reportRow && " (الصفحة الحالية فقط)"}
+                        {undocumentedCount > 0 && (
+                          <span className="text-amber-700">
+                            {" · "}{t("أصول بلا قيمة أصلية موثقة", "assets without documented original value")}: {undocumentedCount}
+                          </span>
+                        )}
+                        {!reportRow && ` (${t("معاينة الصفحة فقط", "displayed page preview only")})`}
                       </p>
                     </div>
                   </div>
