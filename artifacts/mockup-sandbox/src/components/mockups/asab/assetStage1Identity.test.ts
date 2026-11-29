@@ -6,9 +6,13 @@ import {
   ASSET_CATEGORY_OPTIONS,
   buildPlatformAssetsQueryParams,
   canConfirmAssetRegistration,
+  findBranchReportSummaryById,
+  groupAssetsByBranchId,
   resolveAssetOriginalValueDisplay,
+  resolveAssetBranchIdentity,
   resolveAssetStatusBadge,
   resolveCategoryQueryValue,
+  selectAssetsByBranchId,
 } from "./assetPresentation.ts";
 
 const accAssetsSrc = readFileSync(
@@ -24,7 +28,7 @@ test("AUD-FA-S1-01 / Blocker E: usePlatformAssets preserves meta and receives pa
   assert.match(accountantQuerySrc, /return Array\.isArray\(d\) \? \{ data: d, meta: \{\} \} : d;/);
   assert.match(accAssetsSrc, /buildPlatformAssetsQueryParams\(/);
   assert.match(accAssetsSrc, /meta\?\.branches/);
-  assert.doesNotMatch(accAssetsSrc, /ASSET_BRANCHES\.map/);
+  assert.doesNotMatch(accAssetsSrc, /new Set\(assets\.map\(\(a\) => a\.branch\)\)/);
 
   const page2Params = buildPlatformAssetsQueryParams({
     page: 2,
@@ -149,4 +153,73 @@ test("R4 Query Contract: canonical categories, brand/year server params, page re
   assert.match(accAssetsSrc, /const displayedAssets = assets;/);
   assert.doesNotMatch(accAssetsSrc, /fmtAmt\(a\.cost\)/);
   assert.match(accAssetsSrc, /\{a\.costFormatted\}/);
+});
+
+test("R5 branch identity: same-name branches group, total, report, and select independently by UUID", () => {
+  const assets = [
+    {
+      ...resolveAssetBranchIdentity({ branchId: "branch-uuid-a", branchName: "Central" }),
+      id: "asset-a1",
+      originalValue: 100,
+    },
+    {
+      ...resolveAssetBranchIdentity({ branch: { id: "branch-uuid-a", name: "Central" } }),
+      id: "asset-a2",
+      originalValue: 25,
+    },
+    {
+      ...resolveAssetBranchIdentity({ branchId: "branch-uuid-b", branchName: "Central" }),
+      id: "asset-b1",
+      originalValue: 250,
+    },
+  ];
+  const groups = groupAssetsByBranchId(assets);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(
+    groups.map((group) => ({
+      branchId: group.branchId,
+      branchName: group.branchName,
+      count: group.assets.length,
+      total: group.assets.reduce((sum, asset) => sum + asset.originalValue, 0),
+    })),
+    [
+      { branchId: "branch-uuid-a", branchName: "Central", count: 2, total: 125 },
+      { branchId: "branch-uuid-b", branchName: "Central", count: 1, total: 250 },
+    ],
+  );
+
+  const summaries = [
+    {
+      branchId: "branch-uuid-a",
+      branchName: "Central",
+      count: 2,
+      totalCostHalalas: 12_500,
+      totalBookHalalas: 10_000,
+      undocumentedCount: 0,
+    },
+    {
+      branchId: "branch-uuid-b",
+      branchName: "Central",
+      count: 1,
+      totalCostHalalas: 25_000,
+      totalBookHalalas: 20_000,
+      undocumentedCount: 0,
+    },
+  ];
+  assert.equal(findBranchReportSummaryById(summaries, "branch-uuid-a")?.totalCostHalalas, 12_500);
+  assert.equal(findBranchReportSummaryById(summaries, "branch-uuid-b")?.totalCostHalalas, 25_000);
+  assert.deepEqual(
+    selectAssetsByBranchId(assets, "branch-uuid-a").map((asset) => asset.id),
+    ["asset-a1", "asset-a2"],
+  );
+  assert.deepEqual(
+    selectAssetsByBranchId(assets, "branch-uuid-b").map((asset) => asset.id),
+    ["asset-b1"],
+  );
+
+  assert.match(accAssetsSrc, /branchId:\s*string \| null;/);
+  assert.match(accAssetsSrc, /resolveAssetBranchIdentity\(a \?\? \{\}\)/);
+  assert.match(accAssetsSrc, /groupAssetsByBranchId\(assets\)/);
+  assert.match(accAssetsSrc, /findBranchReportSummaryById\(/);
+  assert.match(accAssetsSrc, /selectAssetsByBranchId\(/);
 });

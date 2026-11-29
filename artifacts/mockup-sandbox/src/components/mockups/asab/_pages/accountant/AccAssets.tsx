@@ -57,8 +57,12 @@ import {
   type BranchReportSummaryRow,
   buildPlatformAssetsQueryParams,
   canConfirmAssetRegistration,
+  findBranchReportSummaryById,
+  groupAssetsByBranchId,
+  resolveAssetBranchIdentity,
   resolveAssetOriginalValueDisplay,
   resolveAssetStatusBadge,
+  selectAssetsByBranchId,
 } from "../../assetPresentation";
 
 function ExcelImportModal({
@@ -727,6 +731,7 @@ export function AccAssets({ navigate }: PageProps) {
     serverId: string;
     name: string;
     cat: AssetCat;
+    branchId: string | null;
     branch: string;
     cost: number;
     costFormatted: string;
@@ -810,12 +815,14 @@ export function AccAssets({ navigate }: PageProps) {
           costHalalas: a?.costHalalas,
           cost: a?.cost,
         });
+        const branch = resolveAssetBranchIdentity(a ?? {});
         return {
           id: a?.publicId ?? a?.id ?? `FA-${i + 1}`,
           serverId,
           name: a?.name ?? "—",
           cat: CAT_MAP[String(a?.cat ?? a?.category ?? "")] ?? "أخرى",
-          branch: a?.branch ?? a?.branchName ?? a?.branchId ?? "—",
+          branchId: branch.branchId,
+          branch: branch.branch,
           cost,
           costFormatted: orig.formatted,
           originalValueDocumented: orig.documented,
@@ -881,6 +888,20 @@ export function AccAssets({ navigate }: PageProps) {
     confirmAssetMut.mutate(id);
   };
 
+  const apiBranches: Array<{ id: string; name: string; brandId?: string | null }> = Array.isArray(
+    (apiAssetsPage as any)?.meta?.branches,
+  )
+    ? (apiAssetsPage as any).meta.branches
+    : [];
+  const resolveBranchId = (branchSelection: string) => {
+    const selectedById = apiBranches.find((branch) => branch.id === branchSelection);
+    if (selectedById) return selectedById.id;
+    const nameMatches = apiBranches.filter(
+      (branch) => branch.name === branchSelection,
+    );
+    return nameMatches.length === 1 ? nameMatches[0].id : null;
+  };
+
   const confirmDraftToAssets = (draftId: string) => {
     const draft = drafts.find((d) => d.draftId === draftId);
     if (!draft) return;
@@ -892,6 +913,7 @@ export function AccAssets({ navigate }: PageProps) {
         name:
           draft.qty > 1 ? `${draft.assetName} (${qi + 1})` : draft.assetName,
         cat: draft.cat as AssetCat,
+        branchId: resolveBranchId(br),
         branch: br,
         cost: costPerUnit,
         costFormatted: `${fmtAmt(costPerUnit)} ر.س`,
@@ -920,11 +942,6 @@ export function AccAssets({ navigate }: PageProps) {
     setReviewingDraft(null);
   };
 
-  const apiBranches: Array<{ id: string; name: string; brandId?: string | null }> = Array.isArray(
-    (apiAssetsPage as any)?.meta?.branches,
-  )
-    ? (apiAssetsPage as any).meta.branches
-    : [];
   const apiBrands: Array<{ id: string; name: string }> = Array.isArray(
     (apiAssetsPage as any)?.meta?.brands,
   )
@@ -942,15 +959,8 @@ export function AccAssets({ navigate }: PageProps) {
 
   const submitNewAsset = () => {
     if (!newAsset.name.trim() || !newAsset.branch.trim()) return;
-    const branchId =
-      apiBranches.find((b) => b.id === newAsset.branch || b.name === newAsset.branch)?.id ??
-      (Array.isArray(apiAssetsList)
-        ? apiAssetsList.find(
-            (a: any) =>
-              a?.branchId === newAsset.branch ||
-              (a?.branchName ?? a?.branch) === newAsset.branch,
-          )?.branchId
-        : undefined);
+    const branchId = resolveBranchId(newAsset.branch);
+    if (!branchId) return;
     const CAT_KEY: Record<string, string> = {
       معدات: "kitchen",
       تقنية: "tech",
@@ -1022,11 +1032,17 @@ export function AccAssets({ navigate }: PageProps) {
   const confirmed = assets.filter((a) => a.status === "confirmed");
   // Server performs status, category, brand, branch, year, and search filtering.
   const displayedAssets = assets;
-  const ASSET_BRANCHES = [...new Set(assets.map((a) => a.branch))];
+  const ASSET_BRANCHES = groupAssetsByBranchId(assets);
+  const ASSET_BRANCH_IDS = ASSET_BRANCHES.map(
+    (group) => group.branchId ?? "__missing_branch_id__",
+  );
   const branchFiltered =
     filterBranch === "الكل"
       ? assets
-      : assets.filter((a) => a.branch === filterBranch);
+      : selectAssetsByBranchId(
+          assets,
+          filterBranch === "__missing_branch_id__" ? null : filterBranch,
+        );
   const activeDrafts = drafts.filter((d) => d.status === "draft");
 
   const apiMeta = (apiAssetsPage as any)?.meta ?? {};
@@ -1040,6 +1056,27 @@ export function AccAssets({ navigate }: PageProps) {
     typeof apiSummary?.bookValueTotal === "number"
       ? apiSummary.bookValueTotal / 100
       : assets.reduce((s, a) => s + a.book, 0);
+  const reportBranchLabel = (branchId: string) =>
+    branchId === "الكل"
+      ? branchId
+      : (ASSET_BRANCHES.find(
+          (group) =>
+            (group.branchId ?? "__missing_branch_id__") === branchId,
+        )?.branchName ?? branchId);
+  const reportBranchCount = (branchId: string) =>
+    branchId === "الكل"
+      ? apiBranchReport
+        ? apiBranchReport.reduce((sum, row) => sum + row.count, 0)
+        : assets.length
+      : (findBranchReportSummaryById(
+          apiBranchReport,
+          branchId === "__missing_branch_id__" ? null : branchId,
+        )?.count ??
+        ASSET_BRANCHES.find(
+          (group) =>
+            (group.branchId ?? "__missing_branch_id__") === branchId,
+        )?.assets.length ??
+        0);
 
   return (
     <div className="space-y-5" dir={dir}>
@@ -1490,22 +1527,17 @@ export function AccAssets({ navigate }: PageProps) {
               اختر الفرع
             </p>
             <div className="flex flex-wrap gap-2">
-              {["الكل", ...ASSET_BRANCHES].map((b) => (
+              {["الكل", ...ASSET_BRANCH_IDS].map((b) => (
                 <button
                   key={b}
                   onClick={() => setFilterBranch(b)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all border ${filterBranch === b ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-600 border-gray-200 hover:border-indigo-300"}`}
                 >
-                  {b}
+                  {reportBranchLabel(b)}
                   <span
                     className={`text-[9px] px-1.5 rounded-full font-bold ${filterBranch === b ? "bg-white text-indigo-700" : "bg-gray-100 text-gray-600"}`}
                   >
-                    {b === "الكل"
-                      ? (apiBranchReport
-                          ? apiBranchReport.reduce((s, r) => s + r.count, 0)
-                          : assets.length)
-                      : (apiBranchReport?.find((r) => r.branchName === b)?.count ??
-                          assets.filter((a) => a.branch === b).length)}
+                    {reportBranchCount(b)}
                   </span>
                 </button>
               ))}
@@ -1513,12 +1545,22 @@ export function AccAssets({ navigate }: PageProps) {
           </div>
 
           {/* Branch groups */}
-          {(filterBranch === "الكل" ? ASSET_BRANCHES : [filterBranch]).map(
-            (br) => {
-              const brAssets = assets.filter((a) => a.branch === br);
+          {(filterBranch === "الكل"
+            ? ASSET_BRANCHES
+            : ASSET_BRANCHES.filter(
+                (group) =>
+                  (group.branchId ?? "__missing_branch_id__") === filterBranch,
+              )
+          ).map((branchGroup) => {
+              const br = branchGroup.branchName;
+              const brAssets = selectAssetsByBranchId(
+                assets,
+                branchGroup.branchId,
+              );
               if (!brAssets.length) return null;
-              const reportRow = apiBranchReport?.find(
-                (r) => r.branchName === br,
+              const reportRow = findBranchReportSummaryById(
+                apiBranchReport,
+                branchGroup.branchId,
               );
               const documentedAssets = brAssets.filter(
                 (a) => a.originalValueDocumented,
@@ -1537,7 +1579,7 @@ export function AccAssets({ navigate }: PageProps) {
                 : brAssets.length;
               return (
                 <div
-                  key={br}
+                  key={branchGroup.branchId ?? "missing-branch-id"}
                   className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden"
                 >
                   <div className="px-5 py-3.5 bg-gradient-to-l from-indigo-50 to-blue-50 border-b border-indigo-100 flex items-center justify-between">

@@ -165,6 +165,71 @@ export interface BranchReportSummaryRow {
   undocumentedCount: number;
 }
 
+export interface BranchAssetIdentity {
+  branchId: string | null;
+  branch: string;
+}
+
+export function resolveAssetBranchIdentity(row: {
+  branchId?: unknown;
+  branchName?: unknown;
+  branch?: unknown;
+}): BranchAssetIdentity {
+  const relation =
+    row.branch !== null && typeof row.branch === "object"
+      ? (row.branch as { id?: unknown; name?: unknown })
+      : null;
+  const rawId = row.branchId ?? relation?.id;
+  const branchId = rawId == null ? null : String(rawId);
+  const branchName =
+    (typeof row.branchName === "string" && row.branchName) ||
+    (typeof relation?.name === "string" && relation.name) ||
+    (typeof row.branch === "string" && row.branch) ||
+    branchId ||
+    "—";
+  return { branchId, branch: branchName };
+}
+
+export interface AssetBranchGroup<TAsset extends BranchAssetIdentity> {
+  branchId: string | null;
+  branchName: string;
+  assets: TAsset[];
+}
+
+export function groupAssetsByBranchId<TAsset extends BranchAssetIdentity>(
+  assets: readonly TAsset[],
+): AssetBranchGroup<TAsset>[] {
+  const groups = new Map<string, AssetBranchGroup<TAsset>>();
+  for (const asset of assets) {
+    const key = asset.branchId ?? "__missing_branch_id__";
+    const group = groups.get(key);
+    if (group) {
+      group.assets.push(asset);
+    } else {
+      groups.set(key, {
+        branchId: asset.branchId,
+        branchName: asset.branch,
+        assets: [asset],
+      });
+    }
+  }
+  return [...groups.values()];
+}
+
+export function selectAssetsByBranchId<TAsset extends BranchAssetIdentity>(
+  assets: readonly TAsset[],
+  branchId: string | null,
+): TAsset[] {
+  return assets.filter((asset) => asset.branchId === branchId);
+}
+
+export function findBranchReportSummaryById(
+  reportRows: readonly BranchReportSummaryRow[] | null | undefined,
+  branchId: string | null,
+): BranchReportSummaryRow | undefined {
+  return reportRows?.find((row) => row.branchId === branchId);
+}
+
 export function buildPlatformAssetsQueryParams(input: {
   page: number;
   pageSize: number;
