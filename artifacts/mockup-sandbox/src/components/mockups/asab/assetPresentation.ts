@@ -75,7 +75,7 @@ export function resolveAssetOriginalValueDisplay(row: {
 }): OriginalValueDisplay {
   if (
     row.originalValueDocumented === false ||
-    (row.originalValueHalalas === null && row.originalValueDocumented !== true)
+    row.originalValueHalalas === null
   ) {
     return {
       documented: false,
@@ -160,7 +160,7 @@ export interface BranchReportSummaryRow {
   branchId: string | null;
   branchName: string;
   count: number;
-  totalCostHalalas: number;
+  totalCostHalalas: number | null;
   totalBookHalalas: number;
   undocumentedCount: number;
 }

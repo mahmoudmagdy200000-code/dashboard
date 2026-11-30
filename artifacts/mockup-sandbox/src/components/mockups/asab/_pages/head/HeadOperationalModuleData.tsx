@@ -3,10 +3,11 @@ import { FileText } from "lucide-react";
 import { useHeadCashCustodyLedger, useHeadOperationalModule, type HeadOperationalModule } from "../../../../../api/queries/platform/head";
 import { useExportAssets, useExportCash, useExportOperations, usePlatformAssets } from "../../../../../api/queries";
 import { useLang } from "../../_shared/LangContext";
-import type { CashCustodyRow } from "../../../../../api/types/company";
+import type { Asset, AssetsSummary, CashCustodyRow } from "../../../../../api/types/company";
 import type { PlatformAssetsFilter } from "../../../../../api/queries/keys";
 import { displayDigits } from "../../_shared/displayDigits";
 import { fmtAmt, formatDateLong } from "../../_shared/formatters";
+import { resolveAssetOriginalValueDisplay } from "../../assetPresentation";
 
 type Row = Record<string, unknown>;
 
@@ -94,13 +95,14 @@ function HeadAssetsReadOnly() {
   const filter = { page, pageSize, search: search || undefined, status, category: category || undefined, branchId, brandId, year: year || undefined };
   const query = usePlatformAssets(filter);
   const exportMut = useExportAssets();
-  const response = query.data as { data?: Array<Record<string, any>>; meta?: { page?: number; totalPages?: number; total?: number; branchReport?: Array<{ totalCostHalalas?: number; undocumentedCount?: number }>; branches?: Array<{ id: string; name: string; brandId?: string | null }>; brands?: Array<{ id: string; name: string }> } } | undefined;
+  const response = query.data as { data?: Asset[]; meta?: { page?: number; totalPages?: number; total?: number; summary?: AssetsSummary; branches?: Array<{ id: string; name: string; brandId?: string | null }>; brands?: Array<{ id: string; name: string }> } } | undefined;
   const rows = response?.data ?? [];
   const branches = response?.meta?.branches ?? [];
   const brands = response?.meta?.brands ?? [];
   const totalPages = Math.max(1, response?.meta?.totalPages ?? 1);
-  const documentedTotalHalalas = (response?.meta?.branchReport ?? []).reduce((total, row) => total + Number(row.totalCostHalalas ?? 0), 0);
-  const undocumentedCount = (response?.meta?.branchReport ?? []).reduce((total, row) => total + Number(row.undocumentedCount ?? 0), 0);
+  const documentedTotalHalalas = response?.meta?.summary?.documentedOriginalValueTotalHalalas ?? null;
+  const undocumentedCount = response?.meta?.summary?.undocumentedCount ?? 0;
+  const formatHeadAssetMoney = (halalas: number | null) => halalas === null ? "—" : fmtAmt(halalas / 100, lang) + " " + t("ر.س", "SAR");
 
   return <section dir={dir} aria-label={t("سجل الأصول للقراءة فقط", "Read-only asset register")} className="space-y-3 rounded-xl border border-purple-100 bg-purple-50/40 p-4">
     <header className="flex flex-wrap items-end justify-between gap-2">
@@ -115,11 +117,11 @@ function HeadAssetsReadOnly() {
       <select aria-label={t("العلامة", "Brand")} value={brandId} onChange={(e) => { setBrandId(e.target.value); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل العلامات", "All brands")}</option>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
       <input aria-label={t("السنة", "Year")} value={year} onChange={(e) => { setYear(e.target.value.replace(/\D/g, "").slice(0, 4)); setPage(1); }} placeholder={t("السنة", "Year")} inputMode="numeric" className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
     </div>
-    {!query.isPending && !query.isError && <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-purple-100 bg-white px-3 py-2 text-xs text-gray-700"><span>{t("إجمالي القيمة الأصلية الموثقة", "Documented original value total")}: <bdi className="font-semibold">{fmtAmt(documentedTotalHalalas / 100, lang)} {t("ر.س", "SAR")}</bdi></span><span>{t("أصول بلا قيمة أصلية موثقة", "Assets without documented original value")}: <bdi className="font-semibold">{displayDigits(undocumentedCount, lang)}</bdi></span></div>}
+    {!query.isPending && !query.isError && <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-purple-100 bg-white px-3 py-2 text-xs text-gray-700"><span>{t("إجمالي القيمة الأصلية الموثقة", "Documented original value total")}: <bdi className="font-semibold">{formatHeadAssetMoney(documentedTotalHalalas)}</bdi></span><span>{t("أصول بلا قيمة أصلية موثقة", "Assets without documented original value")}: <bdi className="font-semibold">{displayDigits(undocumentedCount, lang)}</bdi></span></div>}
     {query.isPending && <p role="status" className="rounded-lg bg-white p-4 text-sm text-gray-500">{t("جارٍ تحميل البيانات...", "Loading assets...")}</p>}
     {query.isError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{t("تعذر تحميل الأصول", "Could not load assets")}</p>}
     {!query.isPending && !query.isError && rows.length === 0 && <p className="rounded-lg bg-white p-4 text-sm text-gray-500">{t("لا توجد أصول ضمن الفلاتر الحالية", "No assets match these filters")}</p>}
-    {rows.length > 0 && <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white"><table className="w-full min-w-[680px] text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-start">{t("رقم الأصل", "Asset ID")}</th><th className="px-3 py-2 text-start">{t("الاسم", "Name")}</th><th className="px-3 py-2 text-start">{t("الفرع", "Branch")}</th><th className="px-3 py-2 text-start">{t("التصنيف", "Category")}</th><th className="px-3 py-2 text-end">{t("القيمة الأصلية", "Original value")}</th><th className="px-3 py-2 text-start">{t("الحالة", "Status")}</th></tr></thead><tbody>{rows.map((row, index) => <tr key={String(row.id ?? index)} className="border-t border-gray-100"><td className="px-3 py-2 font-mono">{String(row.publicId ?? row.id ?? "—")}</td><td className="px-3 py-2">{String(row.name ?? "—")}</td><td className="px-3 py-2">{String(row.branchName ?? "—")}</td><td className="px-3 py-2">{String(row.categoryLabelAr ?? row.category ?? "—")}</td><td className="px-3 py-2 text-end">{row.costHalalas == null ? "—" : `${fmtAmt(Number(row.costHalalas) / 100, lang)} ${t("ر.س", "SAR")}`}</td><td className="px-3 py-2">{String(row.statusLabelAr ?? row.status ?? "—")}</td></tr>)}</tbody></table></div>}
+    {rows.length > 0 && <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white"><table className="w-full min-w-[680px] text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-start">{t("رقم الأصل", "Asset ID")}</th><th className="px-3 py-2 text-start">{t("الاسم", "Name")}</th><th className="px-3 py-2 text-start">{t("الفرع", "Branch")}</th><th className="px-3 py-2 text-start">{t("التصنيف", "Category")}</th><th className="px-3 py-2 text-end">{t("القيمة الأصلية", "Original value")}</th><th className="px-3 py-2 text-end">{t("القيمة الدفترية", "Book value")}</th><th className="px-3 py-2 text-start">{t("الحالة", "Status")}</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id} className="border-t border-gray-100"><td className="px-3 py-2 font-mono">{String(row.publicId ?? row.id ?? "—")}</td><td className="px-3 py-2">{String(row.name ?? "—")}</td><td className="px-3 py-2">{String(row.branchName ?? "—")}</td><td className="px-3 py-2">{String(row.categoryLabelAr ?? row.category ?? "—")}</td><td className="px-3 py-2 text-end">{formatHeadAssetMoney(resolveAssetOriginalValueDisplay(row).halalas)}</td><td className="px-3 py-2 text-end">{formatHeadAssetMoney(row.bookValueHalalas)}</td><td className="px-3 py-2">{String(row.statusLabelAr ?? row.status ?? "—")}</td></tr>)}</tbody></table></div>}
     <footer className="flex items-center justify-between gap-2 text-xs text-gray-600"><span>{displayDigits(response?.meta?.total ?? 0, lang)} {t("أصل مطابق", "matching assets")}</span><div className="flex items-center gap-2"><button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1 || query.isPending} className="rounded border bg-white px-3 py-1.5 disabled:opacity-40">{t("السابق", "Previous")}</button><span>{displayDigits(page, lang)} / {displayDigits(totalPages, lang)}</span><button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages || query.isPending} className="rounded border bg-white px-3 py-1.5 disabled:opacity-40">{t("التالي", "Next")}</button></div></footer>
   </section>;
 }

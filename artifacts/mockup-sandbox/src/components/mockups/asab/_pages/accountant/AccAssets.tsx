@@ -83,7 +83,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
     branch: string;
     branchId: string;
     invNum: string;
-    cost: number;
+    cost: number | null;
     usefulLife: number;
     custodian: string;
     selected: boolean;
@@ -127,7 +127,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
           branch: row.asset.branchName ?? "—",
           branchId: row.asset.branchId ?? "",
           invNum: row.asset.invNum ?? "—",
-          cost: row.asset.costHalalas / 100,
+          cost: row.asset.costHalalas === null ? null : row.asset.costHalalas / 100,
           usefulLife: row.asset.usefulLifeMonths ?? 0,
           custodian: row.asset.custodian ?? "—",
           selected: row.selected,
@@ -402,7 +402,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                         {r.invNum}
                       </td>
                       <td className="px-3 py-2.5 text-center font-mono font-bold text-gray-800">
-                        {fmtAmt(r.cost)}
+                        {r.cost === null ? "—" : fmtAmt(r.cost)}
                       </td>
                       <td className="px-3 py-2.5 text-center text-gray-600">
                         {r.usefulLife}
@@ -423,7 +423,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                       إجمالي الأصول المحددة ({selectedRows.length})
                     </td>
                     <td className="px-3 py-3 text-center font-mono font-bold text-emerald-700">
-                      {fmtAmt(selectedRows.reduce((s, r) => s + r.cost, 0))}
+                      {fmtAmt(selectedRows.reduce((s, r) => s + (r.cost ?? 0), 0))}
                     </td>
                     <td colSpan={2} />
                   </tr>
@@ -450,7 +450,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                       {brRows.length} أصل
                     </Badge>
                     <span className="text-emerald-600 font-mono">
-                      {fmtAmt(brRows.reduce((s, r) => s + r.cost, 0))}
+                      {fmtAmt(brRows.reduce((s, r) => s + (r.cost ?? 0), 0))}
                     </span>
                   </div>
                 ))}
@@ -1386,8 +1386,8 @@ export function AccAssets({ navigate }: PageProps) {
                 (a) => a.originalValueDocumented,
               );
               const totalCost = reportRow
-                ? reportRow.totalCostHalalas / 100
-                : documentedAssets.reduce((s, a) => s + a.cost, 0);
+                ? reportRow.totalCostHalalas === null ? null : reportRow.totalCostHalalas / 100
+                : documentedAssets.length ? documentedAssets.reduce((s, a) => s + a.cost, 0) : null;
               const undocumentedCount = reportRow
                 ? reportRow.undocumentedCount
                 : brAssets.filter((a) => !a.originalValueDocumented).length;
@@ -1410,7 +1410,7 @@ export function AccAssets({ navigate }: PageProps) {
                       <p className="text-[11px] text-indigo-600 mt-0.5">
                         {displayCount} أصل · {t("إجمالي القيمة الأصلية الموثقة", "documented original value total")}:{" "}
                         <span className="font-mono font-bold">
-                          {fmtAmt(totalCost)} ر.س
+                          {totalCost === null ? "—" : `${fmtAmt(totalCost)} ر.س`}
                         </span>{" "}
                         · دفترية:{" "}
                         <span className="font-mono font-bold">

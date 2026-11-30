@@ -681,8 +681,11 @@ export interface Asset {
   branchId: string | null;
   branchName?: string | null;
   /** Purchase price (halalas). Server returns both `cost` and `priceHalalas`. */
-  cost: number;
-  priceHalalas: number;
+  cost: number | null;
+  priceHalalas: number | null;
+  costHalalas?: number | null;
+  originalValueHalalas?: number | null;
+  originalValueDocumented?: boolean;
   bookValue: number;
   bookValueHalalas: number;
   usefulLifeMonths: number;
@@ -735,6 +738,8 @@ export interface AssetsSummary {
   retired: number;
   total: number;
   bookValueTotal: number;
+  documentedOriginalValueTotalHalalas?: number | null;
+  undocumentedCount?: number;
 }
 
 /** Paginated register envelope (T05 §9). */
@@ -771,7 +776,7 @@ export interface AssetImportPreview {
     rowId: string;
     rowNumber: number;
     selected: boolean;
-    asset: { name: string; category: string | null; branchId: string | null; branchName: string | null; invNum: string | null; serial: string | null; costHalalas: number; usefulLifeMonths: number | null; custodian: string | null; notes: string | null };
+    asset: { name: string; category: string | null; branchId: string | null; branchName: string | null; invNum: string | null; serial: string | null; costHalalas: number | null; usefulLifeMonths: number | null; custodian: string | null; notes: string | null };
     errors: Array<{ code: string; message?: string; messageAr?: string }>;
   }>;
   summary: { parsedRows: number; validRows: number; invalidRows: number };
