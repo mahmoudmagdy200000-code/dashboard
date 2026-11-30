@@ -111,7 +111,14 @@ function HeadAssetsReadOnly() {
     </header>
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
       <input aria-label={t("بحث", "Search")} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={t("بحث بالاسم أو الرقم أو العهدة", "Search name, ID, or custodian")} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
-      <select aria-label={t("الحالة", "Status")} value={status} onChange={(e) => { setStatus(e.target.value as NonNullable<PlatformAssetsFilter["status"]>); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل الحالات", "All statuses")}</option>{["pending_branch", "pending_accountant", "confirmed", "active", "maintenance", "retired"].map((v) => <option key={v} value={v}>{v}</option>)}</select>
+      <select aria-label={t("الحالة", "Status")} value={status} onChange={(e) => { setStatus(e.target.value as NonNullable<PlatformAssetsFilter["status"]>); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل الحالات", "All statuses")}</option>{[
+        { v: "pending_branch", ar: "بانتظار الفرع", en: "Pending branch" },
+        { v: "pending_accountant", ar: "بانتظار المحاسب", en: "Pending accountant" },
+        { v: "confirmed", ar: "مؤكد", en: "Confirmed" },
+        { v: "active", ar: "نشط", en: "Active" },
+        { v: "maintenance", ar: "صيانة", en: "Maintenance" },
+        { v: "retired", ar: "متوقف", en: "Retired" },
+      ].map(({ v, ar, en }) => <option key={v} value={v}>{t(ar, en)}</option>)}</select>
       <input aria-label={t("التصنيف", "Category")} value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }} placeholder={t("التصنيف", "Category")} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
       <select aria-label={t("الفرع", "Branch")} value={branchId} onChange={(e) => { setBranchId(e.target.value); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل الفروع المصرح بها", "All authorized branches")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
       <select aria-label={t("العلامة", "Brand")} value={brandId} onChange={(e) => { setBrandId(e.target.value); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل العلامات", "All brands")}</option>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>

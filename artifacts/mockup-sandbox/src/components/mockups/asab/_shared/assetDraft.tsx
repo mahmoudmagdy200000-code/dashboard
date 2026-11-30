@@ -31,7 +31,7 @@ export interface AssetDraft {
 
 export interface AssetDraftCtxType {
   drafts: AssetDraft[];
-  addDraft: (d: AssetDraft) => void;
+  addDraft: (d: AssetDraft) => Promise<unknown>;
   discardDraft: (draftId: string) => void;
   confirmDraft: (draftId: string) => void;
   getConvertedInvNums: () => Set<string>;
@@ -41,7 +41,7 @@ export interface AssetDraftCtxType {
 
 export const AssetDraftContext = createContext<AssetDraftCtxType>({
   drafts: [],
-  addDraft: () => {},
+  addDraft: async () => undefined,
   discardDraft: () => {},
   confirmDraft: () => {},
   getConvertedInvNums: () => new Set(),
@@ -95,8 +95,8 @@ export function AssetDraftProvider({ children }: { children: ReactNode }) {
     invoiceIndex: (d as any).invoiceIndex ?? 0,
   }));
 
-  const addDraft = (d: AssetDraft) => {
-    convertMut.mutate({
+  const addDraft = (d: AssetDraft) =>
+    convertMut.mutateAsync({
       invoiceId: d.expenseOpId,
       invoiceIndex: d.invoiceIndex ?? 0,
       assetName: d.assetName,
@@ -107,7 +107,6 @@ export function AssetDraftProvider({ children }: { children: ReactNode }) {
       qty: d.qty,
       notes: d.notes || undefined,
     });
-  };
   const discardDraft = (id: string) => { discardMut.mutate(id); };
   const confirmDraft = (id: string) => { confirmMut.mutate(id); };
   const getConvertedInvNums = () => new Set(drafts.filter(d => d.status === "draft" || d.status === "confirmed").map(d => d.invNum));

@@ -710,7 +710,7 @@ export function AccEmployees({ setModal }: PageProps) {
                       </button>
                     </div>
                     <p className="text-xs text-gray-600">
-                      رصيد الموظف القائم: <span className="font-semibold">{fmtAmt(bal)} ر.س</span>. لا يتم ترحيل أي أثر مالي إلا بعد اعتماد رئيس الحسابات.
+                      رصيد الموظف القائم: <span className="font-semibold">{fmtAmt(bal / 100)} ر.س</span>. لا يتم ترحيل أي أثر مالي إلا بعد اعتماد رئيس الحسابات.
                     </p>
                     {activeSettlementIntent?.status === "timed_out" && (
                       <p className="text-xs text-amber-700 bg-amber-100/70 p-2 rounded-lg font-medium">

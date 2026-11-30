@@ -1,4 +1,4 @@
-import { useState, useContext } from "react";
+import { useState, useContext, useEffect } from "react";
 import { isWithinInterval, parseISO, startOfDay, startOfMonth, startOfWeek, subDays, subMonths, subWeeks } from "date-fns";
 import {
   CheckCircle2,
@@ -63,8 +63,6 @@ import type { PageProps, Op, Filters, PageId, OpStatus } from "../../_shared/typ
 
 // CONVERT TO ASSET MODAL
 // ─────────────────────────────────────────────
-// Branch list for selectors comes from the platform API; empty until the backend returns it.
-const ALL_BRANCHES_FULL: string[] = [];
 const ASSET_CATS: AssetCatType[] = ["معدات", "تقنية", "أثاث", "مركبات", "أخرى"];
 const USEFUL_LIFE_OPTS = [
   { label: "24 شهر (سنتان)", val: 24 }, { label: "36 شهر (3 سنوات)", val: 36 },
@@ -84,6 +82,14 @@ function ConvertToAssetModal({
   const { t, lang, dir } = useLang();
   const en = lang === "en";
   const { addDraft } = useContext(AssetDraftContext);
+  const { data: rawLookupBranches } = useLookup("branches");
+  const lookupBranches = Array.isArray(rawLookupBranches)
+    ? rawLookupBranches
+    : ((rawLookupBranches as any)?.data ?? (rawLookupBranches as any)?.items ?? []);
+  const branchOptions = lookupBranches
+    .map((b: any) => ({ id: String(b.id ?? ""), name: String(b.name ?? b.nameAr ?? b.id ?? "") }))
+    .filter((b: { id: string; name: string }) => b.id.length > 0);
+  const branchNameById = new Map(branchOptions.map((b: { id: string; name: string }) => [b.id, b.name]));
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [assetName, setAssetName] = useState(vendor || desc);
   const [cat, setCat] = useState<AssetCatType>("معدات");
@@ -91,25 +97,42 @@ function ConvertToAssetModal({
   const [custodian, setCustodian] = useState(t("مدير الفرع", "Branch Manager"));
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState("");
-  const [targetBranches, setTargetBranches] = useState<string[]>([branch]);
+  const [targetBranches, setTargetBranches] = useState<string[]>([]);
   const [confirmed, setConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const toggleBranch = (b: string) => setTargetBranches(p => p.includes(b) ? p.filter(x => x !== b) : [...p, b]);
+  useEffect(() => {
+    if (targetBranches.length === 0 && branchOptions.length > 0) {
+      const matched = branchOptions.find((b: { id: string; name: string }) => b.id === branch || b.name === branch);
+      if (matched) setTargetBranches([matched.id]);
+    }
+  }, [branchOptions.length, branch]);
+
+  const toggleBranch = (id: string) => setTargetBranches(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]);
   const canProceed = assetName.trim().length > 0 && targetBranches.length > 0 && custodian.trim().length > 0;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     const draftId = `DRAFT-${invNum}-${Date.now()}`;
-    addDraft({
-      draftId, expenseOpId, invoiceIndex: invoiceIndex ?? 0, invNum, vendor, desc,
-      amount, expenseBranch: branch, expenseDate: date,
-      assetName: assetName.trim(), cat, usefulLife,
-      targetBranches, custodian, qty, notes,
-      convertedAt: new Date().toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" }),
-      status: "draft",
-    });
-    setConfirmed(true);
-    setStep(3);
-    setTimeout(() => { onSuccess(draftId); }, 1500);
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      await addDraft({
+        draftId, expenseOpId, invoiceIndex: invoiceIndex ?? 0, invNum, vendor, desc,
+        amount, expenseBranch: branch, expenseDate: date,
+        assetName: assetName.trim(), cat, usefulLife,
+        targetBranches, custodian, qty, notes,
+        convertedAt: new Date().toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" }),
+        status: "draft",
+      });
+      setConfirmed(true);
+      setStep(3);
+      setTimeout(() => { onSuccess(draftId); }, 1500);
+    } catch (err: any) {
+      setSubmitError(err?.response?.data?.message || err?.message || t("تعذر تحويل الفاتورة إلى مسودة أصل", "Failed to convert invoice to asset draft"));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const CAT_ICONS: Record<AssetCatType, string> = { معدات: "🔧", تقنية: "💻", أثاث: "🪑", مركبات: "🚗", أخرى: "📦" };
@@ -235,13 +258,13 @@ function ConvertToAssetModal({
                   <span className="text-gray-400 font-normal mr-2">— {t("يمكن اختيار فرع واحد أو أكثر", "select one or more branches")}</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto">
-                  {ALL_BRANCHES_FULL.map(b => (
-                    <button key={b} onClick={() => toggleBranch(b)}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl border-2 transition-all text-xs text-right ${targetBranches.includes(b) ? "border-purple-500 bg-purple-50 text-purple-700" : "border-gray-200 bg-white text-gray-600 hover:border-purple-200"}`}>
-                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${targetBranches.includes(b) ? "bg-purple-500 border-purple-500" : "border-gray-300"}`}>
-                        {targetBranches.includes(b) && <Check size={10} className="text-white" />}
+                  {branchOptions.map((b: { id: string; name: string }) => (
+                    <button key={b.id} onClick={() => toggleBranch(b.id)}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border-2 transition-all text-xs text-right ${targetBranches.includes(b.id) ? "border-purple-500 bg-purple-50 text-purple-700" : "border-gray-200 bg-white text-gray-600 hover:border-purple-200"}`}>
+                      <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${targetBranches.includes(b.id) ? "bg-purple-500 border-purple-500" : "border-gray-300"}`}>
+                        {targetBranches.includes(b.id) && <Check size={10} className="text-white" />}
                       </div>
-                      <span className="font-semibold truncate">{b}</span>
+                      <span className="font-semibold truncate">{b.name}</span>
                     </button>
                   ))}
                 </div>
@@ -292,12 +315,18 @@ function ConvertToAssetModal({
               </div>
               <div className="flex flex-wrap gap-2 justify-center">
                 {targetBranches.map(b => (
-                  <span key={b} className="text-xs px-3 py-1.5 bg-purple-50 text-purple-700 border border-purple-200 rounded-full font-semibold">{b}</span>
+                  <span key={b} className="text-xs px-3 py-1.5 bg-purple-50 text-purple-700 border border-purple-200 rounded-full font-semibold">{branchNameById.get(b) ?? b}</span>
                 ))}
               </div>
             </div>
           )}
         </div>
+
+        {submitError && (
+          <div className="px-6 py-2 bg-red-50 border-t border-red-200 text-xs text-red-700 font-semibold">
+            {submitError}
+          </div>
+        )}
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-between flex-shrink-0">
@@ -312,9 +341,9 @@ function ConvertToAssetModal({
             {step === 2 && (
               <>
                 <Btn onClick={() => setStep(1)}><ChevronRight size={13} /> {t("رجوع", "Back")}</Btn>
-                <button onClick={handleConfirm} disabled={!canProceed || confirmed}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold transition-all ${(!canProceed || confirmed) ? "bg-gray-100 text-gray-400 cursor-not-allowed" : "bg-purple-600 text-white hover:bg-purple-700 shadow-sm"}`}>
-                  <GitMerge size={13} /> {t("تأكيد التحويل للمسودة", "Confirm Convert to Draft")}
+                <button onClick={handleConfirm} disabled={!canProceed || confirmed || submitting}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold transition-all ${(!canProceed || confirmed || submitting) ? "bg-gray-100 text-gray-400 cursor-not-allowed" : "bg-purple-600 text-white hover:bg-purple-700 shadow-sm"}`}>
+                  <GitMerge size={13} /> {submitting ? t("جاري التحويل...", "Converting...") : t("تأكيد التحويل للمسودة", "Confirm Convert to Draft")}
                 </button>
               </>
             )}
@@ -695,9 +724,9 @@ export function AccExpensesPage({ navigate, setModal, setDetailId, ops, approveO
                                     onClick={() => setConvertModal({ opId: op.id, invoiceIndex: invIndex, invNum: inv.invNum, vendor: inv.vendor, desc: inv.desc, amount: inv.amount, branch: op.branch, date: inv.date })}
                                     title={t("تحويل هذه الفاتورة إلى أصل ثابت", "Convert this invoice to a fixed asset")}
                                     className="group inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border-2 border-dashed border-purple-200 text-purple-400 hover:border-purple-500 hover:bg-purple-50 hover:text-purple-700 transition-all">
-                                    <ArrowRightToLine size={11} />
-                                    <span className="text-[10px] font-semibold hidden group-hover:inline">{t("أصل ثابت", "Fixed Asset")}</span>
-                                  </button>
+                                      <ArrowRightToLine size={11} />
+                                      <span className="text-[10px] font-semibold">{t("أصل ثابت", "Fixed Asset")}</span>
+                                    </button>
                                 )}
                               </td>
                             </tr>

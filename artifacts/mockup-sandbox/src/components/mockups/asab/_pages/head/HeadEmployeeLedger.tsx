@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useHeadEmployeeStatement, useHeadEmployees } from "../../../../../api/queries/platform/head";
+import { useApproveEmployeeSettlement, useRejectEmployeeSettlement } from "../../../../../api/queries/employees";
 import { displayDigits } from "../../_shared/displayDigits";
 import { formatDateLong } from "../../_shared/formatters";
 import { useLang } from "../../_shared/LangContext";
@@ -16,7 +17,14 @@ export function HeadEmployeeLedger() {
   const { t, lang, dir } = useLang();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [settlementIdInput, setSettlementIdInput] = useState("");
+  const [rejectReason, setRejectReason] = useState("");
+  const [showReject, setShowReject] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [reviewErr, setReviewErr] = useState<string | null>(null);
   const employeesQuery = useHeadEmployees({ search, pageSize: 100 });
+  const approveMut = useApproveEmployeeSettlement();
+  const rejectMut = useRejectEmployeeSettlement();
   const employees = employeesQuery.data ?? [];
   const selectedIdOrFirst = selectedId && employees.some(employee => employee.id === selectedId)
     ? selectedId
@@ -88,6 +96,80 @@ export function HeadEmployeeLedger() {
                   <div className="rounded-lg border border-red-100 bg-red-50 p-3"><p className="text-[11px] text-red-700">{t("إجمالي المدين", "Total debit")}</p><p className="mt-1 font-mono text-sm font-bold text-red-800">{displayCurrency(statement.totalDebit)}</p></div>
                   <div className="rounded-lg border border-purple-100 bg-purple-50 p-3"><p className="text-[11px] text-purple-700">{t("الرصيد الحالي", "Current balance")}</p><p className="mt-1 font-mono text-sm font-bold text-purple-800">{displayCurrency(statement.balanceHalalas)}</p></div>
                 </div>
+                {(statement as any)?.settlementStatus === "under_review" && (() => {
+                  const activeSid = (settlementIdInput || (statement as any)?.settlementId || "").trim();
+                  return (
+                    <div className="border-b border-amber-200 bg-amber-50/70 p-4 space-y-2.5">
+                      <h5 className="text-xs font-bold text-amber-900">
+                        {t("لوحة مراجعة واعتماد طلب التسوية (رئيس الحسابات)", "Settlement Review & Approval (Head Accountant)")}
+                      </h5>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={settlementIdInput || (statement as any)?.settlementId || ""}
+                          onChange={(e) => setSettlementIdInput(e.target.value)}
+                          placeholder={t("معرف طلب التسوية (Settlement ID)", "Settlement ID")}
+                          className="w-64 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-amber-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={approveMut.isPending || !activeSid}
+                          onClick={async () => {
+                            setReviewErr(null); setReviewMsg(null);
+                            try {
+                              await approveMut.mutateAsync({ settlementId: activeSid, employeeId: selectedIdOrFirst });
+                              setReviewMsg(t("تم اعتماد التسوية وترحيل القيد", "Settlement approved and posted"));
+                              await statementQuery.refetch();
+                            } catch (err: any) {
+                              setReviewErr(err?.response?.data?.message || err?.message || t("تعذر اعتماد التسوية", "Failed to approve settlement"));
+                            }
+                          }}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {approveMut.isPending ? t("جاري الاعتماد...", "Approving...") : t("اعتماد التسوية وترحيل القيد", "Approve & Post Settlement")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowReject((v) => !v)}
+                          className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                        >
+                          {t("رفض التسوية", "Reject Settlement")}
+                        </button>
+                      </div>
+                      {showReject && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder={t("سبب الرفض (إلزامي)", "Rejection reason (required)")}
+                            className="flex-1 min-w-48 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={rejectMut.isPending || !activeSid || rejectReason.trim().length < 3}
+                            onClick={async () => {
+                              setReviewErr(null); setReviewMsg(null);
+                              try {
+                                await rejectMut.mutateAsync({ settlementId: activeSid, employeeId: selectedIdOrFirst, reason: rejectReason.trim() });
+                                setReviewMsg(t("تم رفض طلب التسوية دون أثر مالي", "Settlement rejected without ledger movement"));
+                                setShowReject(false);
+                                await statementQuery.refetch();
+                              } catch (err: any) {
+                                setReviewErr(err?.response?.data?.message || err?.message || t("تعذر رفض التسوية", "Failed to reject settlement"));
+                              }
+                            }}
+                            className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                          >
+                            {t("تأكيد الرفض", "Confirm Rejection")}
+                          </button>
+                        </div>
+                      )}
+                      {reviewErr && <p className="text-xs font-semibold text-red-600">{reviewErr}</p>}
+                      {reviewMsg && <p className="text-xs font-semibold text-emerald-700">{reviewMsg}</p>}
+                    </div>
+                  );
+                })()}
                 <div className="divide-y divide-gray-100">
                   <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-gray-500"><span>{t("سجل الحركات", "Movement history")}</span><span>{displayDigits(statement.movementCount, lang)} {t("حركة", "movements")}</span></div>
                   {statement.movements.map(movement => (
