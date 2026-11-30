@@ -558,7 +558,7 @@ export function AccAssets({ navigate }: PageProps) {
       year: filterYear,
     }),
   );
-  usePlatformAssetDrafts();
+  const { data: platformDrafts = [] } = usePlatformAssetDrafts();
   const exportAssetsMut = useExportAssets();
   const uploadTemplateMut = useAdminUploadTemplate();
   const createAssetMut = useCreatePlatformAsset();
@@ -876,7 +876,36 @@ export function AccAssets({ navigate }: PageProps) {
           assets,
           filterBranch === "__missing_branch_id__" ? null : filterBranch,
         );
-  const activeDrafts = drafts.filter((d) => d.status === "draft");
+  const contextDrafts = drafts.filter((d) => d.status === "draft");
+  const serverDrafts = (Array.isArray(platformDrafts) ? platformDrafts : [])
+    .filter((d) => d.status === "draft" || d.status === "pending")
+    .filter((sd) => !contextDrafts.some((cd) => cd.draftId === sd.id))
+    .map((sd) => {
+      const branchLabel = sd.branchName ?? sd.branchId ?? "—";
+      return {
+        draftId: sd.id,
+        invNum: sd.invNum ?? sd.id,
+        vendor: sd.vendor ?? "—",
+        name: sd.name ?? sd.description ?? sd.invNum ?? sd.id,
+        desc: sd.name ?? sd.description ?? sd.invNum ?? sd.id,
+        cat: sd.category ?? "معدات",
+        amount: typeof sd.costHalalas === "number" ? sd.costHalalas / 100 : (sd.amount ?? 0),
+        branch: branchLabel,
+        targetBranches:
+          Array.isArray(sd.targetBranches) && sd.targetBranches.length > 0
+            ? sd.targetBranches
+            : [branchLabel],
+        qty: typeof sd.qty === "number" && sd.qty > 0 ? sd.qty : 1,
+        usefulLife: typeof sd.usefulLifeMonths === "number" ? sd.usefulLifeMonths : 60,
+        custodian: sd.custodian ?? "قيد التعيين",
+        date: sd.createdAt ?? "—",
+        expOpId: sd.expenseOperationId ?? "",
+        invoiceIndex: sd.invoiceIndex ?? 0,
+        status: "draft" as const,
+        suggestedCat: (sd.category as AssetCatType) ?? "معدات",
+      };
+    });
+  const activeDrafts = [...contextDrafts, ...serverDrafts];
 
   const apiMeta = (apiAssetsPage as any)?.meta ?? {};
   const apiSummary = apiMeta?.summary ?? null;
