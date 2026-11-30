@@ -375,9 +375,9 @@ test("AccEmployees shows immediate cashier shift sales + totals and branch manag
       employee: qaManager,
       openingBalanceHalalas: 0,
       totalCredit: 0,
-      totalDebit: 500,
-      closingBalanceHalalas: -500,
-      balanceHalalas: -500,
+      totalDebit: 12845,
+      closingBalanceHalalas: -12845,
+      balanceHalalas: -12845,
       hasDebitBalance: true,
       movements: [
         {
@@ -388,6 +388,20 @@ test("AccEmployees shows immediate cashier shift sales + totals and branch manag
           description: "خصم فرق كاش · CSH-JOQCD9",
           date: "2026-11-15",
         } as unknown as EmployeeStatement["movements"][number],
+        {
+          id: "asset-debt-1",
+          movementDate: "2026-11-15T12:00:00Z",
+          movementType: "debit",
+          movementTypeLabelAr: "مدين",
+          category: "fixed_asset_debt",
+          categoryLabelAr: "تحميل مديونية أصل ثابت",
+          ref: "FAD-123456",
+          fixedAssetIncidentId: "90d610f2-75d1-447a-bdda-e5617e09f201",
+          amount: 12345,
+          amountHalalas: 12345,
+          runningBalanceHalalas: -12845,
+          description: "Documented damaged asset",
+        },
       ],
     },
   };
@@ -580,6 +594,9 @@ test("AccEmployees shows immediate cashier shift sales + totals and branch manag
     assert.match(managerSection?.textContent ?? "", /Grand total \(2 days\)/);
     assert.match(managerSection?.textContent ?? "", /3,500\.00 SAR/);
     assert.match(container.textContent ?? "", /خصم فرق كاش/);
+    assert.match(container.textContent ?? "", /Fixed asset debt · FAD-123456/);
+    assert.match(container.textContent ?? "", /90d610f2-75d1-447a-bdda-e5617e09f201/);
+    assert.match(container.textContent ?? "", /123\.45/);
     assert.match(container.textContent ?? "", /Debit balance recorded on employee statement for settlement per company policy/);
   } finally {
     api.get = originalGet;

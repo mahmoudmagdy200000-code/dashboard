@@ -948,6 +948,7 @@ export type EmployeeMovementCategory =
   | "cash_variance"
   | "waste_charge"
   | "inventory_variance"
+  | "fixed_asset_debt"
   | string;
 
 /** A2 statement row — newest-first, each carries its own running balance. */
@@ -963,6 +964,7 @@ export interface EmployeeMovement {
   amountHalalas: number;
   amount: number;
   runningBalanceHalalas: number;
+  fixedAssetIncidentId?: string | null;
 }
 
 /** A2 — `GET …/employees/{id}/movements?month=` full statement payload. */

@@ -53,6 +53,11 @@ import { BRANCHES } from "../../_shared/filterOps";
 import { useLang } from "../../_shared/LangContext";
 import type { PageProps } from "../../_shared/types";
 
+const incidentAmount = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 // Manual movement categories postable via T09 §A3.
 export const ASAB_EMP_CATEGORIES: {
   key: string;
@@ -243,7 +248,7 @@ export function AccEmployees({ setModal }: PageProps) {
       name: String(b?.name ?? b?.id ?? ""),
     }))
     .filter((b: any) => b.id);
-  const { data: statement } = useEmployeeMovements(
+  const { data: statement, isPending: statementPending, isError: statementError, refetch: refetchStatement } = useEmployeeMovements(
     selectedId,
     month || undefined,
   );
@@ -1016,9 +1021,19 @@ export function AccEmployees({ setModal }: PageProps) {
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  {(statement?.movements ?? []).length === 0 && (
+                  {statementPending && (
+                    <p role="status" className="text-center text-gray-500 text-xs py-4">
+                      {t("جارٍ تحميل كشف الحساب", "Loading employee statement")}
+                    </p>
+                  )}
+                  {statementError && (
+                    <button type="button" className="text-xs text-red-700 py-4" onClick={() => void refetchStatement()}>
+                      {t("تعذر تحميل كشف الحساب. أعد المحاولة", "Could not load the statement. Retry")}
+                    </button>
+                  )}
+                  {statement && statement.movements.length === 0 && (
                     <p className="text-center text-gray-400 text-xs py-4">
-                      لا توجد حركات في هذه الفترة
+                      {t("لا توجد حركات في هذه الفترة", "No movements in this period")}
                     </p>
                   )}
                   {(statement?.movements ?? []).map((m) => (
@@ -1037,20 +1052,28 @@ export function AccEmployees({ setModal }: PageProps) {
                         </p>
                         <p className="text-[10px] text-gray-400">
                           {new Date(m.movementDate).toLocaleDateString("ar-SA")}{" "}
-                          · {m.categoryLabelAr} · {m.ref}
+                          · {m.category === "fixed_asset_debt"
+                            ? t("تحميل مديونية أصل ثابت", "Fixed asset debt")
+                            : m.categoryLabelAr} · {m.ref}
                         </p>
+                        {m.fixedAssetIncidentId && (
+                          <p className="break-all text-[10px] text-gray-500">
+                            {t("مرجع الواقعة", "Incident reference")}{" "}
+                            <bdi>{m.fixedAssetIncidentId}</bdi>
+                          </p>
+                        )}
                       </div>
                       <div className="text-left flex-shrink-0">
                         <span
                           className={`font-mono font-bold text-sm ${m.movementType === "credit" ? "text-emerald-600" : "text-red-600"}`}
                         >
                           {m.movementType === "credit" ? "+" : "-"}
-                          {fmtAmt(m.amountHalalas / 100)}
+                          {m.fixedAssetIncidentId ? incidentAmount.format(m.amountHalalas / 100) : fmtAmt(m.amountHalalas / 100)}
                         </span>
                         <p
                           className={`text-[9px] font-mono ${balColor(m.runningBalanceHalalas)}`}
                         >
-                          {fmtAmt(m.runningBalanceHalalas / 100)}
+                          {m.fixedAssetIncidentId ? incidentAmount.format(m.runningBalanceHalalas / 100) : fmtAmt(m.runningBalanceHalalas / 100)}
                         </p>
                       </div>
                     </div>
