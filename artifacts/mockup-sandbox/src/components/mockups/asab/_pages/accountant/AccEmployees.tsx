@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -284,11 +284,17 @@ export function AccEmployees({ setModal }: PageProps) {
     ? getUnconfirmedIntent<any>("employee_settlement", selectedId, user?.id, (user as any)?.companyId)
     : null;
 
-  const [reviewSettlementId, setReviewSettlementId] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [reviewSuccess, setReviewSuccess] = useState("");
+
+  useEffect(() => {
+    setRejectionReason("");
+    setShowRejectForm(false);
+    setReviewError("");
+    setReviewSuccess("");
+  }, [selectedId]);
 
   const handleInitiateSettle = () => {
     setSettleError("");
@@ -344,9 +350,6 @@ export function AccEmployees({ setModal }: PageProps) {
           setShowSettleModal(false);
           setSettleReason("");
           setSettleError("");
-          if (data?.settlementId || data?.id) {
-            setReviewSettlementId(data?.settlementId ?? data?.id);
-          }
         },
         onError: (err: any) => {
           if (!isFinancialSessionActive(queryClient, capturedGen, intent.actorId, intent.companyId)) {
@@ -398,7 +401,6 @@ export function AccEmployees({ setModal }: PageProps) {
         onSuccess: () => {
           setReviewSuccess("تم اعتماد التسوية وترحيل القيد المحاسبي بنجاح");
           setReviewError("");
-          setReviewSettlementId("");
           setShowRejectForm(false);
         },
         onError: (err: any) => {
@@ -436,7 +438,6 @@ export function AccEmployees({ setModal }: PageProps) {
         onSuccess: () => {
           setReviewSuccess("تم رفض طلب التسوية دون إنشاء أي حركة مالية");
           setReviewError("");
-          setReviewSettlementId("");
           setRejectionReason("");
           setShowRejectForm(false);
         },
@@ -749,28 +750,28 @@ export function AccEmployees({ setModal }: PageProps) {
                   </div>
                 )}
 
-                {isHead && statement?.settlementStatus === "under_review" && (
+                {isHead && statement?.settlementStatus === "under_review" && (() => {
+                  const authoritativeSid = String((statement as any)?.settlementId ?? "").trim();
+                  return (
                   <div className="mb-4 p-4 rounded-xl border border-amber-200 bg-amber-50/60 space-y-3" dir="rtl">
                     <div className="flex justify-between items-center">
                       <h4 className="text-xs font-bold text-amber-900">
                         لوحة مراجعة واعتماد طلب التسوية (رئيس الحسابات)
                       </h4>
+                      {authoritativeSid && (
+                        <span className="text-[11px] font-mono bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
+                          {authoritativeSid}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-gray-600">
                       يوجد طلب تسوية معلق لهذا الموظف. يتطلب الاعتماد صلاحية رئيس الحسابات ولن يقبل النظام الاعتماد الذاتي.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="text"
-                        value={reviewSettlementId || (statement as any)?.settlementId || ""}
-                        onChange={(e) => setReviewSettlementId(e.target.value)}
-                        placeholder="معرف طلب التسوية (Settlement ID)"
-                        className="text-xs p-2 rounded-lg border border-amber-300 bg-white w-64 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                      />
                       <button
                         type="button"
-                        onClick={() => handleApproveSettlement(reviewSettlementId || (statement as any)?.settlementId)}
-                        disabled={approveSettlementMut.isPending || !(reviewSettlementId || (statement as any)?.settlementId)}
+                        onClick={() => handleApproveSettlement(authoritativeSid)}
+                        disabled={approveSettlementMut.isPending || rejectSettlementMut.isPending || !authoritativeSid}
                         className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
                       >
                         {approveSettlementMut.isPending ? "جاري الاعتماد..." : "اعتماد التسوية وترحيل القيد"}
@@ -794,8 +795,8 @@ export function AccEmployees({ setModal }: PageProps) {
                         />
                         <button
                           type="button"
-                          onClick={() => handleRejectSettlement(reviewSettlementId || (statement as any)?.settlementId)}
-                          disabled={rejectSettlementMut.isPending || rejectionReason.trim().length < 3}
+                          onClick={() => handleRejectSettlement(authoritativeSid)}
+                          disabled={rejectSettlementMut.isPending || approveSettlementMut.isPending || !authoritativeSid || rejectionReason.trim().length < 3}
                           className="px-3 py-1 bg-red-700 text-white rounded text-xs font-semibold hover:bg-red-800 disabled:opacity-50"
                         >
                           {rejectSettlementMut.isPending ? "جاري الرفض..." : "تأكيد الرفض (دون أثر مالي)"}
@@ -804,11 +805,9 @@ export function AccEmployees({ setModal }: PageProps) {
                     )}
                     {reviewError && <p className="text-xs text-red-600">{reviewError}</p>}
                     {reviewSuccess && <p className="text-xs text-emerald-700">{reviewSuccess}</p>}
-                    <p className="text-[10px] text-amber-800">
-                      ملاحظة فنية: مسار Backend 1c484bd0 لا يوفر قائمة لطلبات التسوية ويحجب المعرف من كشف الحساب. أدخل المعرف لتنفيذ الاعتماد أو الرفض عبر POST /company/me/employee-settlements/{'{id}'}/approve.
-                    </p>
                   </div>
-                )}
+                  );
+                })()}
                 {(custodySummary.isAvailable || custodySummary.pendingDeliveredHalalas > 0 || (selectedCustody?.entries?.length ?? 0) > 0) && (
                   <div
                     data-testid="acc-employees-custody-section"

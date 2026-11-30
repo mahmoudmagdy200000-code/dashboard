@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useHeadEmployeeStatement, useHeadEmployees } from "../../../../../api/queries/platform/head";
 import { useApproveEmployeeSettlement, useRejectEmployeeSettlement } from "../../../../../api/queries/employees";
 import { displayDigits } from "../../_shared/displayDigits";
@@ -17,7 +17,6 @@ export function HeadEmployeeLedger() {
   const { t, lang, dir } = useLang();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [settlementIdInput, setSettlementIdInput] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [showReject, setShowReject] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
@@ -33,6 +32,13 @@ export function HeadEmployeeLedger() {
   const statement = statementQuery.data;
   const selectedEmployee = employees.find(employee => employee.id === selectedIdOrFirst);
   const displayCurrency = (value: number | undefined) => `${money(value, lang)} ${t("ر.س", "SAR")}`;
+
+  useEffect(() => {
+    setShowReject(false);
+    setRejectReason("");
+    setReviewMsg(null);
+    setReviewErr(null);
+  }, [selectedIdOrFirst]);
 
   return (
     <section className="space-y-4" dir={dir} aria-label={t("كشف حساب الموظفين", "Employee ledger")}>
@@ -97,27 +103,27 @@ export function HeadEmployeeLedger() {
                   <div className="rounded-lg border border-purple-100 bg-purple-50 p-3"><p className="text-[11px] text-purple-700">{t("الرصيد الحالي", "Current balance")}</p><p className="mt-1 font-mono text-sm font-bold text-purple-800">{displayCurrency(statement.balanceHalalas)}</p></div>
                 </div>
                 {(statement as any)?.settlementStatus === "under_review" && (() => {
-                  const activeSid = (settlementIdInput || (statement as any)?.settlementId || "").trim();
+                  const authoritativeSid = ((statement as any)?.settlementId ?? "").toString().trim();
                   return (
                     <div className="border-b border-amber-200 bg-amber-50/70 p-4 space-y-2.5">
-                      <h5 className="text-xs font-bold text-amber-900">
-                        {t("لوحة مراجعة واعتماد طلب التسوية (رئيس الحسابات)", "Settlement Review & Approval (Head Accountant)")}
-                      </h5>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h5 className="text-xs font-bold text-amber-900">
+                          {t("لوحة مراجعة واعتماد طلب التسوية (رئيس الحسابات)", "Settlement Review & Approval (Head Accountant)")}
+                        </h5>
+                        {authoritativeSid && (
+                          <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] text-amber-800">
+                            {authoritativeSid}
+                          </span>
+                        )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={settlementIdInput || (statement as any)?.settlementId || ""}
-                          onChange={(e) => setSettlementIdInput(e.target.value)}
-                          placeholder={t("معرف طلب التسوية (Settlement ID)", "Settlement ID")}
-                          className="w-64 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-amber-500"
-                        />
                         <button
                           type="button"
-                          disabled={approveMut.isPending || !activeSid}
+                          disabled={approveMut.isPending || rejectMut.isPending || !authoritativeSid}
                           onClick={async () => {
                             setReviewErr(null); setReviewMsg(null);
                             try {
-                              await approveMut.mutateAsync({ settlementId: activeSid, employeeId: selectedIdOrFirst });
+                              await approveMut.mutateAsync({ settlementId: authoritativeSid, employeeId: selectedIdOrFirst });
                               setReviewMsg(t("تم اعتماد التسوية وترحيل القيد", "Settlement approved and posted"));
                               await statementQuery.refetch();
                             } catch (err: any) {
@@ -147,13 +153,14 @@ export function HeadEmployeeLedger() {
                           />
                           <button
                             type="button"
-                            disabled={rejectMut.isPending || !activeSid || rejectReason.trim().length < 3}
+                            disabled={rejectMut.isPending || approveMut.isPending || !authoritativeSid || rejectReason.trim().length < 3}
                             onClick={async () => {
                               setReviewErr(null); setReviewMsg(null);
                               try {
-                                await rejectMut.mutateAsync({ settlementId: activeSid, employeeId: selectedIdOrFirst, reason: rejectReason.trim() });
+                                await rejectMut.mutateAsync({ settlementId: authoritativeSid, employeeId: selectedIdOrFirst, rejectionReason: rejectReason.trim() });
                                 setReviewMsg(t("تم رفض طلب التسوية دون أثر مالي", "Settlement rejected without ledger movement"));
                                 setShowReject(false);
+                                setRejectReason("");
                                 await statementQuery.refetch();
                               } catch (err: any) {
                                 setReviewErr(err?.response?.data?.message || err?.message || t("تعذر رفض التسوية", "Failed to reject settlement"));

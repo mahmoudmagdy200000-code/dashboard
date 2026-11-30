@@ -33,6 +33,8 @@ import {
 } from "./_pages/accountant/employeeSalesHelpers";
 import { useEmployeeDeliveredSales } from "./_pages/accountant/useEmployeeDeliveredSales";
 import { LangContext } from "./_shared/LangContext.tsx";
+import { AccAssets } from "./_pages/accountant/AccAssets";
+import { AssetDraftProvider } from "./_shared/assetDraft";
 import { api, generateCommandId } from "../../../api/client";
 import { toast } from "sonner";
 import { ErrorBoundary } from "../../ErrorBoundary.tsx";
@@ -6890,6 +6892,29 @@ function AccInventoryItemsPage({ onBack }:{ onBack:()=>void }) {
 // ACCOUNTANT — ASSETS MODULE
 // ═══════════════════════════════════════════════════
 function AccCompanyAssets() {
+  const { lang, setLang, dir } = useCLang();
+  const sharedT = <T,>(ar: T, en: T): T => (lang === "ar" ? ar : en);
+  const noop = () => {};
+  return (
+    <LangContext.Provider value={{ lang, setLang, t: sharedT, dir }}>
+      <AssetDraftProvider>
+        <AccAssets
+          navigate={noop}
+          setModal={noop}
+          setDetailId={noop}
+          detailId={null}
+          ops={[]}
+          approveOp={noop}
+          rejectOp={noop}
+          finalApproveOp={noop}
+          bulkApprove={noop}
+        />
+      </AssetDraftProvider>
+    </LangContext.Provider>
+  );
+}
+
+function LegacyAccCompanyAssetsUnused() {
   const { t, dir } = useCLang();
   const { drafts, confirmDraft, discardDraft } = useContext(CAssetDraftContext);
   const createAssetMut = useCreateAsset();

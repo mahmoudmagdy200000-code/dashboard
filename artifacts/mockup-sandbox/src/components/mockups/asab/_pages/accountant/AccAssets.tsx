@@ -903,9 +903,9 @@ export function AccAssets({ navigate }: PageProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-gray-800">الأصول الثابتة</h2>
+          <h2 className="text-xl font-bold text-gray-800">{t("الأصول الثابتة", "Fixed Assets")}</h2>
           <p className="text-gray-400 text-sm mt-0.5">
-            تسجيل وتتبع الأصول — سجل العهدة والنقل التاريخي بين الموظفين
+            {t("تسجيل وتتبع الأصول — سجل العهدة والنقل التاريخي بين الموظفين", "Asset registration & tracking — custody ledger and employee transfer history")}
           </p>
         </div>
         <div className="flex flex-col gap-2 items-start sm:items-end flex-shrink-0 max-w-full">
@@ -914,8 +914,8 @@ export function AccAssets({ navigate }: PageProps) {
             <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1 flex-nowrap min-w-max">
               {(
                 [
-                  ["list", "قائمة الأصول"],
-                  ["branch_report", "تقرير الفروع"],
+                  ["list", t("قائمة الأصول", "Assets List")],
+                  ["branch_report", t("تقرير الفروع", "Branch Report")],
                 ] as const
               ).map(([v, l]) => (
                 <button
@@ -931,7 +931,7 @@ export function AccAssets({ navigate }: PageProps) {
               onClick={() => exportAssetsMut.mutate({ format: "xlsx", category: filterCat, branchId: filterBranchId, brandId: filterBrandId, status: filterStatus, year: filterYear, search: searchQuery })}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-50 text-gray-600 border border-gray-200 text-xs font-semibold hover:bg-gray-100 transition-all"
             >
-              <FileText size={11} /> تصدير Excel
+              <FileText size={11} /> {t("تصدير Excel", "Export Excel")}
             </button>
           </div>
           {/* Row 2: import + add */}
@@ -940,13 +940,13 @@ export function AccAssets({ navigate }: PageProps) {
               onClick={() => setShowImportModal(true)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 transition-all shadow-sm"
             >
-              <Upload size={14} /> استيراد من Excel
+              <Upload size={14} /> {t("استيراد من Excel", "Import from Excel")}
             </button>
             <button
               onClick={() => setShowAddModal(true)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 transition-all shadow-sm"
             >
-              <Plus size={14} /> إضافة أصل جديد
+              <Plus size={14} /> {t("إضافة أصل جديد", "Add New Asset")}
             </button>
           </div>
         </div>
@@ -957,7 +957,7 @@ export function AccAssets({ navigate }: PageProps) {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              بحث بالاسم أو المطعم
+              {t("بحث بالاسم أو المطعم", "Search by name or branch")}
             </label>
             <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2">
               <Search size={13} className="text-gray-400 flex-shrink-0" />
@@ -967,14 +967,14 @@ export function AccAssets({ navigate }: PageProps) {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="اسم الأصل أو الكود أو المسؤول..."
+                placeholder={t("اسم الأصل أو الكود أو المسؤول...", "Asset name, code or custodian...")}
                 className="flex-1 text-sm outline-none"
               />
             </div>
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              العلامة التجارية
+              {t("العلامة التجارية", "Brand")}
             </label>
             <select
               value={filterBrandId}
@@ -994,7 +994,7 @@ export function AccAssets({ navigate }: PageProps) {
               }}
               className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
             >
-              <option value="الكل">الكل</option>
+              <option value="الكل">{t("الكل", "All")}</option>
               {apiBrands.map((brand) => (
                 <option key={brand.id} value={brand.id}>
                   {brand.name}
@@ -1004,7 +1004,7 @@ export function AccAssets({ navigate }: PageProps) {
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              الفرع
+              {t("الفرع", "Branch")}
             </label>
             <select
               value={filterBranchId}
@@ -1014,7 +1014,7 @@ export function AccAssets({ navigate }: PageProps) {
               }}
               className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
             >
-              <option value="الكل">الكل</option>
+              <option value="الكل">{t("الكل", "All")}</option>
               {scopedApiBranches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -1024,7 +1024,7 @@ export function AccAssets({ navigate }: PageProps) {
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              الفئة
+              {t("الفئة", "Category")}
             </label>
             <select
               value={filterCat}
@@ -1034,10 +1034,10 @@ export function AccAssets({ navigate }: PageProps) {
               }}
               className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
             >
-              <option value="الكل">الكل</option>
+              <option value="الكل">{t("الكل", "All")}</option>
               {ASSET_CATEGORY_OPTIONS.map((c) => (
                 <option key={c.value} value={c.value}>
-                  {c.icon} {c.labelAr}
+                  {c.icon} {t(c.labelAr, (c as any).labelEn ?? c.value)}
                 </option>
               ))}
             </select>
@@ -1309,30 +1309,30 @@ export function AccAssets({ navigate }: PageProps) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
-          label="بانتظار مراجعتي"
+          label={t("بانتظار مراجعتي", "Awaiting My Review")}
           value={String(pendingAccountantCount)}
-          sub="رُفعت من الفروع"
+          sub={t("رُفعت من الفروع", "Uploaded from branches")}
           icon={<Clock size={18} className="text-blue-600" />}
           accent="blue"
         />
         <KpiCard
-          label="بانتظار تأكيد الفرع"
+          label={t("بانتظار تأكيد الفرع", "Awaiting Branch Receipt")}
           value={String(pendingBranchCount)}
-          sub="سجّلها المحاسب"
+          sub={t("سجّلها المحاسب", "Registered by accountant")}
           icon={<Smartphone size={18} className="text-amber-600" />}
           accent="amber"
         />
         <KpiCard
-          label="مؤكد ومسجّل"
+          label={t("مؤكد ومسجّل", "Confirmed & Registered")}
           value={String(confirmedCount)}
-          sub="تمت الموافقة"
+          sub={t("تمت الموافقة", "Approved")}
           icon={<CheckCircle2 size={18} className="text-emerald-600" />}
           accent="emerald"
         />
         <KpiCard
-          label="القيمة الدفترية"
+          label={t("القيمة الدفترية", "Book Value")}
           value={`${(bookValueTotalSar / 1000).toFixed(0)}K`}
-          sub="ر.س — كل الأصول"
+          sub={t("ر.س — كل الأصول", "SAR — all assets")}
           icon={<Building2 size={18} className="text-purple-600" />}
           accent="purple"
         />
@@ -1581,7 +1581,7 @@ export function AccAssets({ navigate }: PageProps) {
       {viewMode === "list" && (
         <div className="space-y-4">
           {/* Workflow explanation */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div
               className="bg-blue-50/60 border border-blue-100 rounded-xl p-3"
               dir={dir}
@@ -1589,12 +1589,11 @@ export function AccAssets({ navigate }: PageProps) {
               <div className="flex items-center gap-2 mb-1">
                 <Smartphone size={14} className="text-blue-600 flex-shrink-0" />
                 <span className="text-xs font-bold text-blue-800">
-                  الحالة 1 — مدير الفرع يرفع عبر الموبايل
+                  {t("الحالة 1 — مدير الفرع يرفع عبر الموبايل", "Path 1 — Branch Manager uploads via mobile")}
                 </span>
               </div>
               <p className="text-[11px] text-blue-600">
-                يرفع مدير الفرع صورة الأصل والفاتورة → يستلمها المحاسب هنا →
-                يراجعها ويسجّلها
+                {t("يرفع مدير الفرع صورة الأصل والفاتورة → يستلمها المحاسب هنا → يراجعها ويسجّلها", "Branch Manager uploads asset & invoice photos → Accountant receives & confirms registration")}
               </p>
             </div>
             <div
@@ -1604,22 +1603,21 @@ export function AccAssets({ navigate }: PageProps) {
               <div className="flex items-center gap-2 mb-1">
                 <Clipboard size={14} className="text-amber-600 flex-shrink-0" />
                 <span className="text-xs font-bold text-amber-800">
-                  الحالة 2 — المحاسب يسجّل الفاتورة
+                  {t("الحالة 2 — المحاسب يسجّل الفاتورة", "Path 2 — Accountant registers invoice")}
                 </span>
               </div>
               <p className="text-[11px] text-amber-600">
-                المحاسب يسجّل الأصل → يُرسل إشعاراً لمدير الفرع → مدير الفرع
-                يؤكد الاستلام
+                {t("المحاسب يسجّل الأصل → يُرسل إشعاراً لمدير الفرع → مدير الفرع يؤكد الاستلام", "Accountant registers asset → Branch Manager is notified → Branch Manager confirms receipt")}
               </p>
             </div>
           </div>
 
           {/* Filters: Status + Category + Year */}
           <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
               <div>
                 <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-                  الحالة
+                  {t("الحالة", "Status")}
                 </label>
                 <select
                   value={filterStatus}
@@ -1629,24 +1627,24 @@ export function AccAssets({ navigate }: PageProps) {
                   }}
                   className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
                 >
-                  <option value="الكل">الكل — {totalCount} أصل</option>
+                  <option value="الكل">{t(`الكل — ${totalCount} أصل`, `All — ${totalCount} assets`)}</option>
                   <option value="pending_accountant">
-                    ينتظر مراجعة المحاسب ({pendingAccountantCount})
+                    {t(`ينتظر مراجعة المحاسب (${pendingAccountantCount})`, `Awaiting Accountant Review (${pendingAccountantCount})`)}
                   </option>
                   <option value="pending_branch">
-                    ينتظر تأكيد الفرع ({pendingBranchCount})
+                    {t(`ينتظر تأكيد الفرع (${pendingBranchCount})`, `Awaiting Branch Confirmation (${pendingBranchCount})`)}
                   </option>
                   <option value="confirmed">
-                    مؤكد — مكتمل ({confirmedCount})
+                    {t(`مؤكد — مكتمل (${confirmedCount})`, `Confirmed (${confirmedCount})`)}
                   </option>
-                  <option value="active">نشط</option>
-                  <option value="maintenance">صيانة</option>
-                  <option value="retired">مستبعد</option>
+                  <option value="active">{t("نشط", "Active")}</option>
+                  <option value="maintenance">{t("صيانة", "Maintenance")}</option>
+                  <option value="retired">{t("مستبعد", "Retired")}</option>
                 </select>
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-                  تصنيف الأصل
+                  {t("تصنيف الأصل", "Asset Category")}
                 </label>
                 <select
                   value={filterCat}
@@ -1659,14 +1657,14 @@ export function AccAssets({ navigate }: PageProps) {
                   <option value="الكل">{t("الكل", "All")}</option>
                   {ASSET_CATEGORY_OPTIONS.map((c) => (
                     <option key={c.value} value={c.value}>
-                      {c.icon} {c.labelAr}
+                      {c.icon} {t(c.labelAr, (c as any).labelEn ?? c.value)}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-                  سنة الشراء
+                  {t("سنة الشراء", "Purchase Year")}
                 </label>
                 <select
                   value={filterYear}
@@ -1678,7 +1676,7 @@ export function AccAssets({ navigate }: PageProps) {
                 >
                   {["الكل", "2026", "2025", "2024", "2023", "2022"].map((y) => (
                     <option key={y} value={y}>
-                      {y}
+                      {y === "الكل" ? t("الكل", "All") : y}
                     </option>
                   ))}
                 </select>
@@ -1702,7 +1700,7 @@ export function AccAssets({ navigate }: PageProps) {
                     }}
                     className="text-xs text-purple-600 hover:underline flex items-center gap-1 pb-2"
                   >
-                    <RotateCcw size={11} /> مسح الفلاتر
+                    <RotateCcw size={11} /> {t("مسح الفلاتر", "Clear filters")}
                   </button>
                 )}
               </div>
@@ -1713,10 +1711,10 @@ export function AccAssets({ navigate }: PageProps) {
           <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between">
               <h3 className="font-bold text-gray-900 text-sm">
-                سجل الأصول — اضغط لعرض التفاصيل والتاريخ
+                {t("سجل الأصول — اضغط لعرض التفاصيل والتاريخ", "Assets Register — click to view details & history")}
               </h3>
               <span className="text-xs text-gray-400">
-                {displayedAssets.length} أصل
+                {displayedAssets.length} {t("أصل", "assets")}
               </span>
             </div>
             {displayedAssets.map((a) => {
@@ -1742,20 +1740,18 @@ export function AccAssets({ navigate }: PageProps) {
                           {a.name}
                         </span>
                         <Badge className="bg-gray-50 text-gray-600 border border-gray-200 text-[10px]">
-                          {a.categoryLabelAr ?? a.cat}
+                          {lang === "en" ? (a.cat === "معدات" ? "Equipment" : a.cat === "تقنية" ? "Tech" : a.cat === "أثاث" ? "Furniture" : a.cat === "مركبات" ? "Vehicles" : "Other") : (a.categoryLabelAr ?? a.cat)}
                         </Badge>
                         <Badge className={`${cfg.cls} text-[10px]`}>
-                          {a.statusLabelAr ?? cfg.label}
+                          {lang === "en" ? a.status : (a.statusLabelAr ?? cfg.label)}
                         </Badge>
                         {a.case_ === "branch_upload" ? (
                           <Badge className="bg-blue-50 text-blue-600 text-[10px]">
-                            <Smartphone size={9} className="ml-0.5" /> مُرفوع من
-                            الفرع
+                            <Smartphone size={9} className="ml-0.5" /> {t("مُرفوع من الفرع", "Branch Upload")}
                           </Badge>
                         ) : (
                           <Badge className="bg-amber-50 text-amber-600 text-[10px]">
-                            <Clipboard size={9} className="ml-0.5" /> سجّله
-                            المحاسب
+                            <Clipboard size={9} className="ml-0.5" /> {t("سجّله المحاسب", "Accountant Registered")}
                           </Badge>
                         )}
                       </div>
@@ -1764,7 +1760,7 @@ export function AccAssets({ navigate }: PageProps) {
                           {a.branch} · {a.date}
                         </p>
                         <span className="text-[10px] text-orange-700 font-semibold">
-                          عهدة: {a.custodian}
+                          {t("عهدة:", "Custodian:")} {a.custodian}
                         </span>
                         {a.history.length > 1 && (
                           <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded font-bold">
