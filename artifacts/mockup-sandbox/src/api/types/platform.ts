@@ -8,6 +8,8 @@
  * extensive — the goal is wired endpoints, not perfect types.
  */
 
+import type { AssetDraft } from "./company";
+
 // ─── Admin (platform tenant admin) ──────────────────────────────────────────
 export interface PlatformAdminOverview {
   kpis: {
@@ -627,17 +629,7 @@ export interface PlatformAsset {
   createdAt?: string;
 }
 
-export interface PlatformAssetDraft {
-  draftId: string;
-  status: string;
-  assetName?: string;
-  category?: string;
-  usefulLifeMonths?: number;
-  targetBranches?: string[];
-  custodian?: string;
-  qty?: number;
-  notes?: string;
-}
+export type PlatformAssetDraft = AssetDraft;
 
 export interface PlatformInventoryBranch {
   branchId: string;

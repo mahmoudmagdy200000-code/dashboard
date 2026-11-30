@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect } from "react";
 import {
   CheckCircle2,
   Eye,
@@ -31,6 +31,8 @@ import {
   usePlatformAssets,
   usePlatformAssetAttachments,
   usePlatformAssetDrafts,
+  useConfirmPlatformAssetDraft,
+  useDeletePlatformAssetDraft,
   useExportAssets,
   useAdminUploadTemplate,
   useCreatePlatformAsset,
@@ -43,11 +45,7 @@ import {
   useDownloadAssetImportTemplate,
 } from "../../../../../api/queries";
 import { api } from "../../../../../api/client";
-import {
-  AssetDraftContext,
-  type AssetDraft,
-  type AssetCatType,
-} from "../../_shared/assetDraft";
+import { ASSET_CAT_KEY_TO_LABEL } from "../../_shared/assetDraft";
 import { useLang } from "../../_shared/LangContext";
 import { fmtAmt } from "../../_shared/formatters";
 import { BRANCHES } from "../../_shared/filterOps";
@@ -565,7 +563,8 @@ export function AccAssets({ navigate }: PageProps) {
   const confirmAssetMut = useConfirmPlatformAsset();
   const patchAssetMut = usePatchAsset();
   const transferCustodyMut = useTransferPlatformAssetCustody();
-  const { drafts, discardDraft, confirmDraft } = useContext(AssetDraftContext);
+  const confirmDraft = useConfirmPlatformAssetDraft();
+  const discardDraft = useDeletePlatformAssetDraft();
   type AssetStatus =
     | "pending_branch"
     | "pending_accountant"
@@ -768,13 +767,6 @@ export function AccAssets({ navigate }: PageProps) {
     return nameMatches.length === 1 ? nameMatches[0].id : null;
   };
 
-  const confirmDraftToAssets = (draftId: string) => {
-    if (!drafts.some((draft) => draft.draftId === draftId)) return;
-    // The confirmation hook refreshes both drafts and register from persisted
-    // server state; do not invent local IDs, branches, or per-unit values.
-    confirmDraft(draftId);
-    setReviewingDraft(null);
-  };
 
   const apiBrands: Array<{ id: string; name: string }> = Array.isArray(
     (apiAssetsPage as any)?.meta?.brands,
@@ -876,36 +868,10 @@ export function AccAssets({ navigate }: PageProps) {
           assets,
           filterBranch === "__missing_branch_id__" ? null : filterBranch,
         );
-  const contextDrafts = drafts.filter((d) => d.status === "draft");
-  const serverDrafts = (Array.isArray(platformDrafts) ? platformDrafts : [])
-    .filter((d) => d.status === "draft" || d.status === "pending")
-    .filter((sd) => !contextDrafts.some((cd) => cd.draftId === sd.id))
-    .map((sd) => {
-      const branchLabel = sd.branchName ?? sd.branchId ?? "—";
-      return {
-        draftId: sd.id,
-        invNum: sd.invNum ?? sd.id,
-        vendor: sd.vendor ?? "—",
-        name: sd.name ?? sd.description ?? sd.invNum ?? sd.id,
-        desc: sd.name ?? sd.description ?? sd.invNum ?? sd.id,
-        cat: sd.category ?? "معدات",
-        amount: typeof sd.costHalalas === "number" ? sd.costHalalas / 100 : (sd.amount ?? 0),
-        branch: branchLabel,
-        targetBranches:
-          Array.isArray(sd.targetBranches) && sd.targetBranches.length > 0
-            ? sd.targetBranches
-            : [branchLabel],
-        qty: typeof sd.qty === "number" && sd.qty > 0 ? sd.qty : 1,
-        usefulLife: typeof sd.usefulLifeMonths === "number" ? sd.usefulLifeMonths : 60,
-        custodian: sd.custodian ?? "قيد التعيين",
-        date: sd.createdAt ?? "—",
-        expOpId: sd.expenseOperationId ?? "",
-        invoiceIndex: sd.invoiceIndex ?? 0,
-        status: "draft" as const,
-        suggestedCat: (sd.category as AssetCatType) ?? "معدات",
-      };
-    });
-  const activeDrafts = [...contextDrafts, ...serverDrafts];
+  const activeDrafts = [...new Map(
+    platformDrafts.map((draft) => [draft.draftId, draft]),
+  ).values()].filter((draft) => draft.status === "draft");
+  const draftActionPending = confirmDraft.isPending || discardDraft.isPending;
 
   const apiMeta = (apiAssetsPage as any)?.meta ?? {};
   const apiSummary = apiMeta?.summary ?? null;
@@ -1118,22 +1084,21 @@ export function AccAssets({ navigate }: PageProps) {
           <div className="divide-y divide-purple-100">
             {activeDrafts.map((draft) => {
               const isReviewing = reviewingDraft === draft.draftId;
-              const CAT_ICON_D: Record<AssetCatType, string> = {
-                معدات: "🔧",
-                تقنية: "💻",
-                أثاث: "🪑",
-                مركبات: "🚗",
-                أخرى: "📦",
-              };
+              const category = lang === "ar"
+                ? draft.categoryLabelAr ?? ASSET_CAT_KEY_TO_LABEL[draft.category] ?? draft.category
+                : draft.category;
+              const amount = fmtAmt(draft.amountHalalas / 100, lang);
+              const branchName = (id: string) => apiBranches.find((branch) => branch.id === id)?.name ?? id;
               return (
                 <div
                   key={draft.draftId}
+                  data-testid={`asset-draft-${draft.draftId}`}
                   className={`px-5 py-4 ${isReviewing ? "bg-white" : "hover:bg-purple-50/60"} transition-all`}
                 >
                   {/* Draft row header */}
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0 text-xl">
-                      {CAT_ICON_D[draft.cat]}
+                      <Clipboard size={18} aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1141,7 +1106,7 @@ export function AccAssets({ navigate }: PageProps) {
                           {draft.assetName}
                         </span>
                         <span className="bg-purple-100 text-purple-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                          {draft.cat}
+                          {category}
                         </span>
                         <span className="bg-amber-100 text-amber-700 text-[10px] font-semibold px-2 py-0.5 rounded-full">
                           مسودة
@@ -1149,20 +1114,20 @@ export function AccAssets({ navigate }: PageProps) {
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 flex-wrap">
                         <span className="flex items-center gap-1">
-                          <Wallet size={10} /> من: {draft.invNum} ·{" "}
-                          {draft.vendor}
+                          <Wallet size={10} /> من: {draft.invNum ?? "—"} ·{" "}
+                          {draft.vendor ?? "—"}
                         </span>
                         <span>·</span>
                         <span className="font-mono font-bold text-purple-700">
-                          {fmtAmt(draft.amount)} ر.س
+                          {amount} ر.س
                         </span>
                         <span>·</span>
                         <span>
                           {draft.targetBranches.length} فرع · {draft.qty} وحدة ·{" "}
-                          {draft.usefulLife} شهر
+                          {draft.usefulLifeMonths} شهر
                         </span>
                         <span>·</span>
-                        <span>عهدة: {draft.custodian}</span>
+                        <span>عهدة: {draft.custodian ?? "—"}</span>
                       </div>
                       <div className="flex gap-1.5 mt-1.5 flex-wrap">
                         {draft.targetBranches.map((b) => (
@@ -1170,7 +1135,7 @@ export function AccAssets({ navigate }: PageProps) {
                             key={b}
                             className="text-[10px] px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-full font-semibold"
                           >
-                            {b}
+                            {branchName(b)}
                           </span>
                         ))}
                       </div>
@@ -1182,10 +1147,12 @@ export function AccAssets({ navigate }: PageProps) {
                         }
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${isReviewing ? "bg-purple-100 border-purple-300 text-purple-700" : "bg-white border-gray-200 text-gray-600 hover:border-purple-300"}`}
                       >
-                        <Eye size={11} /> {isReviewing ? "إخفاء" : "مراجعة"}
+                        <Eye size={11} /> {isReviewing ? t("إخفاء", "Hide") : t("مراجعة", "Review")}
                       </button>
                       <button
-                        onClick={() => discardDraft(draft.draftId)}
+                        aria-label={t("تجاهل المسودة", "Discard draft")}
+                        disabled={draftActionPending}
+                        onClick={() => discardDraft.mutate(draft.draftId)}
                         className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-100 text-red-500 hover:bg-red-50 transition-all"
                       >
                         <X size={11} />
@@ -1210,19 +1177,19 @@ export function AccAssets({ navigate }: PageProps) {
                             <div className="flex justify-between">
                               <span className="text-gray-500">الفاتورة:</span>{" "}
                               <span className="font-mono font-bold text-purple-700">
-                                {draft.invNum}
+                                {draft.invNum ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">المورد:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.vendor}
+                                {draft.vendor ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">المبلغ:</span>{" "}
                               <span className="font-mono font-bold text-gray-800">
-                                {fmtAmt(draft.amount)} ر.س
+                                {amount} ر.س
                               </span>
                             </div>
                             <div className="flex justify-between">
@@ -1230,15 +1197,16 @@ export function AccAssets({ navigate }: PageProps) {
                                 الفرع المصدر:
                               </span>{" "}
                               <span className="font-semibold text-gray-800 text-[10px]">
-                                {draft.expenseBranch}
+                                {draft.expenseBranch ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">التاريخ:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.expenseDate}
+                                {draft.expenseDate?.slice(0, 10) ?? "—"}
                               </span>
                             </div>
+                            {draft.desc && <p className="text-gray-600">{draft.desc}</p>}
                           </div>
                         </div>
                         <div className="bg-white rounded-lg border border-gray-100 p-3">
@@ -1255,7 +1223,7 @@ export function AccAssets({ navigate }: PageProps) {
                             <div className="flex justify-between">
                               <span className="text-gray-500">الفئة:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {CAT_ICON_D[draft.cat]} {draft.cat}
+                                {category}
                               </span>
                             </div>
                             <div className="flex justify-between">
@@ -1267,28 +1235,15 @@ export function AccAssets({ navigate }: PageProps) {
                               </span>
                             </div>
                             <div className="flex justify-between">
-                              <span className="text-gray-500">
-                                تكلفة الوحدة:
-                              </span>{" "}
-                              <span className="font-mono font-bold text-purple-700">
-                                {fmtAmt(
-                                  Math.round(
-                                    draft.amount / Math.max(draft.qty, 1),
-                                  ),
-                                )}{" "}
-                                ر.س
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
                               <span className="text-gray-500">المسؤول:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.custodian}
+                                {draft.custodian ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">العمر:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.usefulLife} شهر
+                                {draft.usefulLifeMonths} شهر
                               </span>
                             </div>
                           </div>
@@ -1307,7 +1262,7 @@ export function AccAssets({ navigate }: PageProps) {
                               key={b}
                               className="text-[11px] px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full font-semibold"
                             >
-                              {b}
+                              {branchName(b)}
                             </span>
                           ))}
                         </div>
@@ -1326,7 +1281,11 @@ export function AccAssets({ navigate }: PageProps) {
 
                       <div className="flex gap-2">
                         <button
-                          onClick={() => confirmDraftToAssets(draft.draftId)}
+                          aria-label={t("تأكيد الإضافة", "Confirm draft")}
+                          disabled={draftActionPending}
+                          onClick={() => confirmDraft.mutate(draft.draftId, {
+                            onSuccess: () => setReviewingDraft(null),
+                          })}
                           className="flex items-center gap-2 px-4 py-2 bg-gradient-to-l from-emerald-600 to-emerald-500 text-white rounded-xl text-sm font-bold hover:from-emerald-700 hover:to-emerald-600 transition-all shadow-sm"
                         >
                           <CheckCircle2 size={14} /> تأكيد الإضافة —{" "}

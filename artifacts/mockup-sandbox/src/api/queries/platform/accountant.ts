@@ -18,7 +18,7 @@ import type {
   PlatformReminderRule,
   PlatformShift,
 } from "../../types/platform";
-import type { Employee } from "../../types/company";
+import type { ConfirmDraftResponse, Employee } from "../../types/company";
 import {
   queryKeys,
   type PlatformAccountantOpsFilter,
@@ -101,9 +101,9 @@ export function useConvertExpenseToAsset() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["platform", "accountant", "assets"] });
-      qc.invalidateQueries({
-        queryKey: ["platform", "accountant", "asset-drafts"],
-      });
+      qc.invalidateQueries({ queryKey: queryKeys.platformAssetDrafts });
+      qc.invalidateQueries({ queryKey: queryKeys.assetDrafts });
+      qc.invalidateQueries({ queryKey: ["assets"] });
       toast.success("تم تحويل المصروف إلى أصل");
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),
@@ -235,20 +235,16 @@ export function useConfirmPlatformAsset() {
 export function useConfirmPlatformAssetDraft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      draftId,
-      ...body
-    }: { draftId: string } & Record<string, unknown>) => {
-      const res = await api.post<PlatformAsset>(
+    mutationFn: async (draftId: string) => {
+      const res = await api.post<ConfirmDraftResponse>(
         `/accountant/asset-drafts/${draftId}/confirm`,
-        body,
       );
       return res.data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["platform", "accountant", "asset-drafts"],
-      });
+      qc.invalidateQueries({ queryKey: queryKeys.platformAssetDrafts });
+      qc.invalidateQueries({ queryKey: queryKeys.assetDrafts });
+      qc.invalidateQueries({ queryKey: ["assets"] });
       qc.invalidateQueries({ queryKey: ["platform", "accountant", "assets"] });
       toast.success("تم تأكيد المسودة");
     },
@@ -263,9 +259,9 @@ export function useDeletePlatformAssetDraft() {
       await api.delete(`/accountant/asset-drafts/${draftId}`);
     },
     onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["platform", "accountant", "asset-drafts"],
-      });
+      qc.invalidateQueries({ queryKey: queryKeys.platformAssetDrafts });
+      qc.invalidateQueries({ queryKey: queryKeys.assetDrafts });
+      qc.invalidateQueries({ queryKey: ["assets"] });
       toast.success("تم حذف المسودة");
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),

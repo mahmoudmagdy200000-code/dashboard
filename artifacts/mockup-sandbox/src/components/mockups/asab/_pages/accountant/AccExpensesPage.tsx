@@ -89,7 +89,9 @@ function ConvertToAssetModal({
   const branchOptions = lookupBranches
     .map((b: any) => ({ id: String(b.id ?? ""), name: String(b.name ?? b.nameAr ?? b.id ?? "") }))
     .filter((b: { id: string; name: string }) => b.id.length > 0);
-  const branchNameById = new Map(branchOptions.map((b: { id: string; name: string }) => [b.id, b.name]));
+  const branchNameById = new Map<string, string>(
+    branchOptions.map((branch: { id: string; name: string }) => [branch.id, branch.name]),
+  );
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [assetName, setAssetName] = useState(vendor || desc);
   const [cat, setCat] = useState<AssetCatType>("معدات");

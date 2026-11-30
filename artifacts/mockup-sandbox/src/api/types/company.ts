@@ -716,11 +716,10 @@ export interface AssetDraft {
   amount: number;
   amountHalalas: number;
   usefulLifeMonths: number;
-  annualDepreciationHalalas: number;
-  monthlyDepreciationHalalas: number;
   qty: number;
   targetBranches: string[];
   custodian: string;
+  notes: string | null;
   status: "draft" | "confirmed" | "discarded";
   statusLabelAr?: string;
   createdAt: string;

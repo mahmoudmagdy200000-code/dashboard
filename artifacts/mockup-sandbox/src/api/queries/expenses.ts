@@ -160,6 +160,7 @@ export function useConvertToAssetDraft() {
     },
     onSuccess: (_draft, { invoiceId }) => {
       qc.invalidateQueries({ queryKey: queryKeys.assetDrafts });
+      qc.invalidateQueries({ queryKey: queryKeys.platformAssetDrafts });
       qc.invalidateQueries({ queryKey: ["assets"] });
       qc.invalidateQueries({ queryKey: queryKeys.operation(invoiceId) });
       qc.invalidateQueries({ queryKey: ["operations"] });
