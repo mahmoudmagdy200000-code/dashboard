@@ -6891,7 +6891,7 @@ function AccInventoryItemsPage({ onBack }:{ onBack:()=>void }) {
 // ═══════════════════════════════════════════════════
 // ACCOUNTANT — ASSETS MODULE
 // ═══════════════════════════════════════════════════
-function AccCompanyAssets() {
+function AccCompanyAssets({ navigate }: { navigate: (p: string) => void }) {
   const { lang, setLang, dir } = useCLang();
   const sharedT = <T,>(ar: T, en: T): T => (lang === "ar" ? ar : en);
   const noop = () => {};
@@ -6899,7 +6899,7 @@ function AccCompanyAssets() {
     <LangContext.Provider value={{ lang, setLang, t: sharedT, dir }}>
       <AssetDraftProvider>
         <AccAssets
-          navigate={noop}
+          navigate={navigate}
           setModal={noop}
           setDetailId={noop}
           detailId={null}
@@ -9736,7 +9736,7 @@ function AccountantRoot({ page, navigate, ops, approve, reject, requestClarifica
   if(page==="acc-purchases")  return <AccCompanyPurchases ops={ops} approve={approve} reject={reject} bulkApprove={bulkApprove} requestClarification={requestClarification}/>;
   if(page==="acc-inventory")  return <AccCompanyInventory navigate={navigate} ops={ops} approve={approve} reject={reject}/>;
   if(page==="acc-waste")      return <AccCompanyWaste/>;
-  if(page==="acc-assets")     return <AccCompanyAssets/>;
+  if(page==="acc-assets")     return <AccCompanyAssets navigate={navigate}/>;
   if(page==="acc-shifts")     return <AccCompanyShifts approve={approve} reject={reject} requestClarification={requestClarification} page={shiftReviewPage} setPage={setShiftReviewPage} selectedShiftTarget={selectedShiftTarget} onClearSelectedShift={() => setSelectedShiftTarget(null)}/>;
   if(page==="acc-employees")  return <AccCompanyEmployees/>;
   if(page==="acc-cash")       return <AccCompanyCash/>;

@@ -159,11 +159,13 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
         <div className="px-6 py-4 bg-gradient-to-l from-emerald-700 to-emerald-600 text-white flex items-center justify-between flex-shrink-0">
           <div>
             <h3 className="font-bold text-base flex items-center gap-2">
-              <Upload size={16} /> استيراد أصول من Excel
+              <Upload size={16} /> {t("استيراد أصول من Excel", "Import Assets from Excel")}
             </h3>
             <p className="text-emerald-200 text-xs mt-0.5">
-              استيراد دفعي لأصول متعددة — يُرسَل لكل فرع إشعار مستقل على
-              الموبايل
+              {t(
+                "استيراد دفعي لأصول متعددة — يُرسَل لكل فرع إشعار مستقل على الموبايل",
+                "Batch import for multiple assets — each branch receives an independent mobile notification",
+              )}
             </p>
           </div>
           <div className="flex items-center gap-4">
@@ -196,9 +198,9 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
         {/* Step labels */}
         <div className="flex border-b border-gray-100 bg-gray-50/60 flex-shrink-0">
           {[
-            { n: 1, l: "رفع الملف" },
-            { n: 2, l: "مراجعة البيانات" },
-            { n: 3, l: "تم الإرسال" },
+            { n: 1, l: t("رفع الملف", "Upload File") },
+            { n: 2, l: t("مراجعة البيانات", "Review Data") },
+            { n: 3, l: t("تم الإرسال", "Submitted") },
           ].map((s) => (
             <div
               key={s.n}
@@ -245,10 +247,10 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
               </div>
               <div className="text-center">
                 <p className="font-bold text-gray-800 text-base">
-                  اسحب ملف Excel هنا أو اضغط للتصفح
+                  {t("اسحب ملف Excel هنا أو اضغط للتصفح", "Drag an Excel file here or click to browse")}
                 </p>
                 <p className="text-gray-400 text-sm mt-1">
-                  يدعم: .xlsx · .xls · .csv — الحجم الأقصى 10MB
+                  {t("يدعم: .xlsx · .xls · .csv — الحجم الأقصى 10MB", "Supports: .xlsx · .xls · .csv — Max size 10MB")}
                 </p>
               </div>
               <Btn variant="primary">
@@ -264,10 +266,13 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <div>
                   <p className="font-semibold text-blue-900 text-sm">
-                    قالب Excel الجاهز
+                    {t("قالب Excel الجاهز", "Ready Excel Template")}
                   </p>
                   <p className="text-blue-600 text-xs mt-0.5">
-                    حمّل القالب المطلوب بالأعمدة الصحيحة لضمان الاستيراد السليم
+                    {t(
+                      "حمّل القالب المطلوب بالأعمدة الصحيحة لضمان الاستيراد السليم",
+                      "Download the required template with the exact columns for clean import",
+                    )}
                   </p>
                 </div>
               </div>
@@ -284,18 +289,18 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
             {/* Required columns info */}
             <div className="w-full bg-gray-50 border border-gray-100 rounded-xl p-4">
               <p className="text-xs font-bold text-gray-700 mb-2">
-                📋 الأعمدة المطلوبة في الملف:
+                {t("📋 الأعمدة المطلوبة في الملف:", "📋 Required file columns:")}
               </p>
               <div className="grid grid-cols-4 gap-2">
                 {[
-                  "اسم الأصل",
-                  "الفئة",
-                  "معرّف الفرع",
-                  "رقم الفاتورة",
-                  "التكلفة (ر.س)",
-                  "العمر الافتراضي (شهر) — لا يُستخدم لحساب إهلاك",
-                  "أمين العهدة",
-                  "ملاحظات",
+                  t("اسم الأصل", "Asset Name"),
+                  t("الفئة", "Category"),
+                  t("معرّف الفرع", "Branch ID"),
+                  t("رقم الفاتورة", "Invoice No."),
+                  t("التكلفة (ر.س)", "Cost (SAR)"),
+                  t("العمر الافتراضي (شهر) — لا يُستخدم لحساب إهلاك", "Useful Life (mo) — not used for depreciation"),
+                  t("أمين العهدة", "Custodian"),
+                  t("ملاحظات", "Notes"),
                 ].map((col) => (
                   <div
                     key={col}
@@ -326,8 +331,10 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                     {fileName || "assets_import.xlsx"}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {rows.length} صف مُكتشف · {selectedRows.length} محدد
-                    للاستيراد
+                    {t(
+                      `${rows.length} صف مُكتشف · ${selectedRows.length} محدد للاستيراد`,
+                      `${rows.length} rows detected · ${selectedRows.length} selected for import`,
+                    )}
                   </p>
                 </div>
               </div>
@@ -344,7 +351,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                     }
                     className="rounded"
                   />
-                  تحديد الكل
+                  {t("تحديد الكل", "Select All")}
                 </label>
               </div>
             </div>
@@ -355,14 +362,14 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 font-semibold">
                     <th className="px-3 py-2.5 text-center w-8">✔</th>
-                    <th className="px-3 py-2.5 text-right">اسم الأصل</th>
-                    <th className="px-3 py-2.5 text-center">الفئة</th>
-                    <th className="px-3 py-2.5 text-right">الفرع</th>
-                    <th className="px-3 py-2.5 text-center">رقم الفاتورة</th>
-                    <th className="px-3 py-2.5 text-center">التكلفة</th>
-                    <th className="px-3 py-2.5 text-center">العمر (شهر) — دون إهلاك</th>
-                    <th className="px-3 py-2.5 text-center">أمين العهدة</th>
-                    <th className="px-3 py-2.5 text-right">التحقق</th>
+                    <th className="px-3 py-2.5 text-right">{t("اسم الأصل", "Asset Name")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("الفئة", "Category")}</th>
+                    <th className="px-3 py-2.5 text-right">{t("الفرع", "Branch")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("رقم الفاتورة", "Invoice No.")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("التكلفة", "Cost")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("العمر (شهر) — دون إهلاك", "Life (mo) — no depr.")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("أمين العهدة", "Custodian")}</th>
+                    <th className="px-3 py-2.5 text-right">{t("التحقق", "Validation")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -420,7 +427,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                       colSpan={5}
                       className="px-3 py-3 text-xs font-bold text-gray-600 text-right"
                     >
-                      إجمالي الأصول المحددة ({selectedRows.length})
+                      {t(`إجمالي الأصول المحددة (${selectedRows.length})`, `Total selected assets (${selectedRows.length})`)}
                     </td>
                     <td className="px-3 py-3 text-center font-mono font-bold text-emerald-700">
                       {fmtAmt(selectedRows.reduce((s, r) => s + (r.cost ?? 0), 0))}
@@ -434,8 +441,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
             {/* Branch summary + action */}
             <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/40 flex-shrink-0">
               <p className="text-xs font-bold text-gray-700 mb-2 flex items-center gap-1.5">
-                <Smartphone size={12} className="text-emerald-600" /> سيُرسَل
-                إشعار مستقل على الموبايل لكل فرع:
+                <Smartphone size={12} className="text-emerald-600" /> {t("سيُرسَل إشعار مستقل على الموبايل لكل فرع:", "An independent mobile notification will be sent to each branch:")}
               </p>
               <div className="flex flex-wrap gap-2 mb-4">
                 {Object.entries(branchGroups).map(([branch, brRows]) => (
@@ -447,7 +453,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                       {brRows[0]?.branch || branch}
                     </span>
                     <Badge className="bg-emerald-200 text-emerald-800 text-[9px]">
-                      {brRows.length} أصل
+                      {t(`${brRows.length} أصل`, `${brRows.length} assets`)}
                     </Badge>
                     <span className="text-emerald-600 font-mono">
                       {fmtAmt(brRows.reduce((s, r) => s + (r.cost ?? 0), 0))}
@@ -462,9 +468,10 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                   onClick={confirmImport}
                   disabled={selectedRows.length === 0 || !batchId || importMut.isPending}
                 >
-                  <Send size={13} /> تأكيد الاستيراد وإرسال الإشعارات (
-                  {selectedRows.length} أصل · {Object.keys(branchGroups).length}{" "}
-                  فروع)
+                  <Send size={13} /> {t(
+                    `تأكيد الاستيراد وإرسال الإشعارات (${selectedRows.length} أصل · ${Object.keys(branchGroups).length} فروع)`,
+                    `Confirm Import & Notify (${selectedRows.length} assets · ${Object.keys(branchGroups).length} branches)`,
+                  )}
                 </Btn>
               </div>
             </div>
@@ -479,10 +486,13 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
             </div>
             <div>
               <h3 className="font-bold text-gray-900 text-xl">
-                تم تثبيت نتيجة الاستيراد من الخادم
+                {t("تم تثبيت نتيجة الاستيراد من الخادم", "Server import result confirmed")}
               </h3>
               <p className="text-gray-500 text-sm mt-1">
-                أنشأ الخادم {result?.createdRows ?? 0} أصلًا من أصل {result?.parsedRows ?? rows.length} صف.
+                {t(
+                  `أنشأ الخادم ${result?.createdRows ?? 0} أصلًا من أصل ${result?.parsedRows ?? rows.length} صف.`,
+                  `Server created ${result?.createdRows ?? 0} assets out of ${result?.parsedRows ?? rows.length} rows.`,
+                )}
               </p>
             </div>
             <div className="w-full max-w-lg space-y-2">
@@ -497,7 +507,7 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-emerald-700 font-bold text-sm">
-                      {fmtAmt(asset.costHalalas / 100)} ر.س
+                      {fmtAmt(asset.costHalalas / 100)} {t("ر.س", "SAR")}
                     </span>
                     <Badge className="bg-blue-50 text-blue-700 border border-blue-100 text-[10px]">{asset.status}</Badge>
                   </div>
@@ -506,10 +516,13 @@ function ExcelImportModal({ onClose }: { onClose: () => void }) {
             </div>
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 w-full max-w-lg">
               <p className="text-xs text-amber-800 font-semibold flex items-center gap-1.5">
-                <Bell size={12} /> انتظر تأكيد مديري الفروع
+                <Bell size={12} /> {t("انتظر تأكيد مديري الفروع", "Await branch managers' confirmation")}
               </p>
               <p className="text-xs text-amber-600 mt-1">
-                نتائج هذه القائمة من قاعدة البيانات؛ تظهر الأصول بحالة انتظار تأكيد الفرع وفق FR-06.
+                {t(
+                  "نتائج هذه القائمة من قاعدة البيانات؛ تظهر الأصول بحالة انتظار تأكيد الفرع وفق FR-06.",
+                  "Results are live from the database; assets appear as pending branch confirmation per FR-06.",
+                )}
               </p>
             </div>
             <Btn variant="primary" onClick={onClose}>
@@ -1069,7 +1082,7 @@ export function AccAssets({ navigate }: PageProps) {
               onClick={() => navigate("acc-expenses")}
               className="text-xs text-purple-600 hover:text-purple-800 flex items-center gap-1 border border-purple-200 px-3 py-1.5 rounded-lg hover:bg-purple-100 transition-all"
             >
-              <Wallet size={12} /> العودة للمصروفات
+              <Wallet size={12} /> {t("العودة للمصروفات", "Return to Expenses")}
             </button>
           </div>
 
