@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { FileText } from "lucide-react";
 import { useHeadCashCustodyLedger, useHeadOperationalModule, type HeadOperationalModule } from "../../../../../api/queries/platform/head";
-import { useExportCash, useExportOperations } from "../../../../../api/queries";
+import { useExportAssets, useExportCash, useExportOperations, usePlatformAssets } from "../../../../../api/queries";
 import { useLang } from "../../_shared/LangContext";
 import type { CashCustodyRow } from "../../../../../api/types/company";
+import type { PlatformAssetsFilter } from "../../../../../api/queries/keys";
 import { displayDigits } from "../../_shared/displayDigits";
 import { fmtAmt, formatDateLong } from "../../_shared/formatters";
 
@@ -80,6 +81,49 @@ const enumLabels: Record<string, [string, string]> = {
   not_required: ["غير مطلوب", "Not required"],
 };
 
+function HeadAssetsReadOnly() {
+  const { t, lang, dir } = useLang();
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<NonNullable<PlatformAssetsFilter["status"]>>("all");
+  const [category, setCategory] = useState("");
+  const [branchId, setBranchId] = useState("all");
+  const [brandId, setBrandId] = useState("all");
+  const [year, setYear] = useState("");
+  const pageSize = 20;
+  const filter = { page, pageSize, search: search || undefined, status, category: category || undefined, branchId, brandId, year: year || undefined };
+  const query = usePlatformAssets(filter);
+  const exportMut = useExportAssets();
+  const response = query.data as { data?: Array<Record<string, any>>; meta?: { page?: number; totalPages?: number; total?: number; branchReport?: Array<{ totalCostHalalas?: number; undocumentedCount?: number }>; branches?: Array<{ id: string; name: string; brandId?: string | null }>; brands?: Array<{ id: string; name: string }> } } | undefined;
+  const rows = response?.data ?? [];
+  const branches = response?.meta?.branches ?? [];
+  const brands = response?.meta?.brands ?? [];
+  const totalPages = Math.max(1, response?.meta?.totalPages ?? 1);
+  const documentedTotalHalalas = (response?.meta?.branchReport ?? []).reduce((total, row) => total + Number(row.totalCostHalalas ?? 0), 0);
+  const undocumentedCount = (response?.meta?.branchReport ?? []).reduce((total, row) => total + Number(row.undocumentedCount ?? 0), 0);
+
+  return <section dir={dir} aria-label={t("سجل الأصول للقراءة فقط", "Read-only asset register")} className="space-y-3 rounded-xl border border-purple-100 bg-purple-50/40 p-4">
+    <header className="flex flex-wrap items-end justify-between gap-2">
+      <div><h3 className="text-base font-bold text-gray-900">{t("سجل الأصول الثابتة", "Fixed asset register")}</h3><p className="mt-1 text-xs text-gray-500">{t("نفس نطاق المحاسب وفلاتره، قراءة فقط", "Same authorized data and filters as the accountant, read only")}</p></div>
+      <button type="button" onClick={() => exportMut.mutate({ format: "xlsx", search, status, category, branchId, brandId, year })} disabled={exportMut.isPending} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 disabled:opacity-50"><FileText size={12} /> Excel</button>
+    </header>
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <input aria-label={t("بحث", "Search")} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={t("بحث بالاسم أو الرقم أو العهدة", "Search name, ID, or custodian")} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
+      <select aria-label={t("الحالة", "Status")} value={status} onChange={(e) => { setStatus(e.target.value as NonNullable<PlatformAssetsFilter["status"]>); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل الحالات", "All statuses")}</option>{["pending_branch", "pending_accountant", "confirmed", "active", "maintenance", "retired"].map((v) => <option key={v} value={v}>{v}</option>)}</select>
+      <input aria-label={t("التصنيف", "Category")} value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }} placeholder={t("التصنيف", "Category")} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
+      <select aria-label={t("الفرع", "Branch")} value={branchId} onChange={(e) => { setBranchId(e.target.value); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل الفروع المصرح بها", "All authorized branches")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+      <select aria-label={t("العلامة", "Brand")} value={brandId} onChange={(e) => { setBrandId(e.target.value); setPage(1); }} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"><option value="all">{t("كل العلامات", "All brands")}</option>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+      <input aria-label={t("السنة", "Year")} value={year} onChange={(e) => { setYear(e.target.value.replace(/\D/g, "").slice(0, 4)); setPage(1); }} placeholder={t("السنة", "Year")} inputMode="numeric" className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm" />
+    </div>
+    {!query.isPending && !query.isError && <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-purple-100 bg-white px-3 py-2 text-xs text-gray-700"><span>{t("إجمالي القيمة الأصلية الموثقة", "Documented original value total")}: <bdi className="font-semibold">{fmtAmt(documentedTotalHalalas / 100, lang)} {t("ر.س", "SAR")}</bdi></span><span>{t("أصول بلا قيمة أصلية موثقة", "Assets without documented original value")}: <bdi className="font-semibold">{displayDigits(undocumentedCount, lang)}</bdi></span></div>}
+    {query.isPending && <p role="status" className="rounded-lg bg-white p-4 text-sm text-gray-500">{t("جارٍ تحميل البيانات...", "Loading assets...")}</p>}
+    {query.isError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{t("تعذر تحميل الأصول", "Could not load assets")}</p>}
+    {!query.isPending && !query.isError && rows.length === 0 && <p className="rounded-lg bg-white p-4 text-sm text-gray-500">{t("لا توجد أصول ضمن الفلاتر الحالية", "No assets match these filters")}</p>}
+    {rows.length > 0 && <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white"><table className="w-full min-w-[680px] text-sm"><thead className="bg-gray-50 text-xs text-gray-500"><tr><th className="px-3 py-2 text-start">{t("رقم الأصل", "Asset ID")}</th><th className="px-3 py-2 text-start">{t("الاسم", "Name")}</th><th className="px-3 py-2 text-start">{t("الفرع", "Branch")}</th><th className="px-3 py-2 text-start">{t("التصنيف", "Category")}</th><th className="px-3 py-2 text-end">{t("القيمة الأصلية", "Original value")}</th><th className="px-3 py-2 text-start">{t("الحالة", "Status")}</th></tr></thead><tbody>{rows.map((row, index) => <tr key={String(row.id ?? index)} className="border-t border-gray-100"><td className="px-3 py-2 font-mono">{String(row.publicId ?? row.id ?? "—")}</td><td className="px-3 py-2">{String(row.name ?? "—")}</td><td className="px-3 py-2">{String(row.branchName ?? "—")}</td><td className="px-3 py-2">{String(row.categoryLabelAr ?? row.category ?? "—")}</td><td className="px-3 py-2 text-end">{row.costHalalas == null ? "—" : `${fmtAmt(Number(row.costHalalas) / 100, lang)} ${t("ر.س", "SAR")}`}</td><td className="px-3 py-2">{String(row.statusLabelAr ?? row.status ?? "—")}</td></tr>)}</tbody></table></div>}
+    <footer className="flex items-center justify-between gap-2 text-xs text-gray-600"><span>{displayDigits(response?.meta?.total ?? 0, lang)} {t("أصل مطابق", "matching assets")}</span><div className="flex items-center gap-2"><button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1 || query.isPending} className="rounded border bg-white px-3 py-1.5 disabled:opacity-40">{t("السابق", "Previous")}</button><span>{displayDigits(page, lang)} / {displayDigits(totalPages, lang)}</span><button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages || query.isPending} className="rounded border bg-white px-3 py-1.5 disabled:opacity-40">{t("التالي", "Next")}</button></div></footer>
+  </section>;
+}
+
 function rowDetails(row: Row, lang: "ar" | "en") {
   const entries = Object.entries(row)
     .filter(([key, value]) => !hiddenKeys.test(key) && !/metadata|details|items|lines|products|attachments/i.test(key) && (!key.endsWith("Halalas") || key in friendlyKeys) && !(key === "amount" && typeof row.amountHalalas === "number") && scalar(value) !== null);
@@ -143,6 +187,8 @@ export function HeadOperationalModuleData({ moduleKey }: { moduleKey: HeadOperat
   const exportCashMut = useExportCash();
   const exportOpsMut = useExportOperations();
   const titles = moduleTitles[moduleKey];
+
+  if (moduleKey === "assets") return <HeadAssetsReadOnly />;
 
   return (
     <section dir={dir} aria-label={titles[lang === "ar" ? 0 : 1]} className="space-y-3 rounded-xl border border-purple-100 bg-purple-50/40 p-4">

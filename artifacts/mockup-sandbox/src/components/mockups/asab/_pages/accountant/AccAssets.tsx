@@ -38,7 +38,9 @@ import {
   usePatchAsset,
   useTransferPlatformAssetCustody,
   usePlatformAssetCustodyEmployees,
-  useImportAssets,
+  usePreviewAssetsImport,
+  useConfirmAssetsImport,
+  useDownloadAssetImportTemplate,
 } from "../../../../../api/queries";
 import { api } from "../../../../../api/client";
 import {
@@ -67,197 +69,81 @@ import {
   selectAssetsByBranchId,
 } from "../../assetPresentation";
 
-function ExcelImportModal({
-  assets,
-  setAssets,
-  onClose,
-}: {
-  assets: any[];
-  setAssets: (fn: (p: any[]) => any[]) => void;
-  onClose: () => void;
-}) {
+function ExcelImportModal({ onClose }: { onClose: () => void }) {
   const { t, lang, dir } = useLang();
-  const uploadTemplateMut = useAdminUploadTemplate();
-  const importMut = useImportAssets();
+  const uploadTemplateMut = useDownloadAssetImportTemplate();
+  const previewMut = usePreviewAssetsImport();
+  const importMut = useConfirmAssetsImport();
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   type ImportRow = {
-    rowId: number;
+    rowId: string;
+    rowNumber: number;
     name: string;
     cat: string;
     branch: string;
+    branchId: string;
     invNum: string;
     cost: number;
     usefulLife: number;
     custodian: string;
     selected: boolean;
-    branchEditing: boolean;
+    errors: Array<{ message?: string; messageAr?: string }>;
   };
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState("");
-  const [rows, setRows] = useState<ImportRow[]>([
-    {
-      rowId: 1,
-      name: "ثلاجة صناعية سامسونج 800L",
-      cat: "معدات",
-      branch: "فرع الرياض - العليا",
-      invNum: "INV-B001",
-      cost: 32000,
-      usefulLife: 72,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 2,
-      name: "شاشة كاشير LG 27 بوصة",
-      cat: "تقنية",
-      branch: "فرع جدة - الحمراء",
-      invNum: "INV-B002",
-      cost: 4500,
-      usefulLife: 48,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 3,
-      name: "طاولات ستانلس × 6",
-      cat: "أثاث",
-      branch: "فرع مكة - المعابدة",
-      invNum: "INV-B003",
-      cost: 9800,
-      usefulLife: 60,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 4,
-      name: "مولّد كهربائي 50KW",
-      cat: "معدات",
-      branch: "فرع الدمام - الخبر",
-      invNum: "INV-B004",
-      cost: 68000,
-      usefulLife: 120,
-      custodian: "مدير الفرع",
-      selected: false,
-      branchEditing: false,
-    },
-    {
-      rowId: 5,
-      name: "كاميرات مراقبة × 8",
-      cat: "تقنية",
-      branch: "فرع الرياض - السليمانية",
-      invNum: "INV-B005",
-      cost: 12000,
-      usefulLife: 60,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 6,
-      name: "سيارة توصيل",
-      cat: "مركبات",
-      branch: "فرع جدة - العزيزية",
-      invNum: "INV-B006",
-      cost: 95000,
-      usefulLife: 60,
-      custodian: "سائق الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 7,
-      name: "طابعة فواتير إيبسون",
-      cat: "تقنية",
-      branch: "فرع الرياض - العليا",
-      invNum: "INV-B007",
-      cost: 2200,
-      usefulLife: 36,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 8,
-      name: "مضخة ماء صناعية",
-      cat: "معدات",
-      branch: "فرع مكة - المعابدة",
-      invNum: "INV-B008",
-      cost: 7500,
-      usefulLife: 84,
-      custodian: "مدير الفرع",
-      selected: false,
-      branchEditing: false,
-    },
-  ]);
-  const [importSent, setImportSent] = useState(false);
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [result, setResult] = useState<import("../../../../../api/types/company").AssetImportResult | null>(null);
 
   const selectedRows = rows.filter((r) => r.selected);
-  const allSelected = rows.every((r) => r.selected);
+  const validRows = rows.filter((r) => r.errors.length === 0);
+  const allSelected = validRows.length > 0 && validRows.every((r) => r.selected);
 
   const branchGroups = selectedRows.reduce<Record<string, ImportRow[]>>(
     (acc, r) => {
-      if (!acc[r.branch]) acc[r.branch] = [];
-      acc[r.branch].push(r);
+      if (!acc[r.branchId]) acc[r.branchId] = [];
+      acc[r.branchId].push(r);
       return acc;
     },
     {},
   );
 
-  // Pick a real file → preview step. If no file object (synthetic click), keep the demo preview.
+  // Render the parsed rows returned by the server for this exact file.
   const pickFile = (f: File | null, name: string) => {
+    if (!f) return;
     setPickedFile(f);
     setFileName(name);
-    setTimeout(() => setStep(2), 300);
-  };
-
-  // Real import (T05 §13): POST /company/me/assets/import (multipart). Server parses + creates.
-  const confirmImport = () => {
-    if (pickedFile) {
-      importMut.mutate(pickedFile, {
-        onSuccess: () => {
-          setImportSent(true);
-          setStep(3);
-        },
-      });
-      return;
-    }
-    // No real file chosen (demo click) — fall back to a local preview add so the flow stays usable.
-    setAssets((prev) => {
-      const newEntries = selectedRows.map((r, i) => ({
-        id: `FA-${String(prev.length + i + 1).padStart(3, "0")}`,
-        name: r.name,
-        cat: r.cat as any,
-        branch: r.branch,
-        cost: r.cost,
-        book: r.cost,
-        usefulLife: r.usefulLife,
-        case_: "acc_register" as const,
-        status: "pending_branch" as const,
-        invNum: r.invNum,
-        submittedBy: "المحاسب — استيراد Excel",
-        date: "اليوم",
-        custodian: r.custodian,
-        history: [
-          {
-            date: "اليوم",
-            from: "—",
-            to: r.custodian,
-            note: `مستورد من Excel (${fileName})`,
-            by: "المحاسب",
-          },
-        ],
-      }));
-      return [...prev, ...newEntries];
+    setRows([]);
+    setBatchId(null);
+    previewMut.mutate(f, {
+      onSuccess: (preview) => {
+        setBatchId(preview.batchId);
+        setRows(preview.rows.map((row) => ({
+          rowId: row.rowId,
+          rowNumber: row.rowNumber,
+          name: row.asset.name,
+          cat: row.asset.category ?? "—",
+          branch: row.asset.branchName ?? "—",
+          branchId: row.asset.branchId ?? "",
+          invNum: row.asset.invNum ?? "—",
+          cost: row.asset.costHalalas / 100,
+          usefulLife: row.asset.usefulLifeMonths ?? 0,
+          custodian: row.asset.custodian ?? "—",
+          selected: row.selected,
+          errors: row.errors,
+        })));
+        setStep(2);
+      },
     });
-    setImportSent(true);
-    setStep(3);
   };
 
-  const ALL_BRANCHES: string[] = [];
+  const confirmImport = () => {
+    if (!pickedFile || !batchId || selectedRows.length === 0) return;
+    importMut.mutate({ file: pickedFile, batchId, selectedRowIds: selectedRows.map((row) => row.rowId) }, {
+      onSuccess: (saved) => { setResult(saved); setStep(3); },
+    });
+  };
 
   return (
     <div
@@ -385,14 +271,14 @@ function ExcelImportModal({
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() =>
-                  uploadTemplateMut.mutate({ type: "fixed-assets" })
-                }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-100 text-blue-700 text-xs font-semibold hover:bg-blue-200 transition-all"
-              >
-                <Download size={13} /> تحميل القالب
-              </button>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => uploadTemplateMut.mutate({ format: "xlsx", lang })} disabled={uploadTemplateMut.isPending} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-100 text-blue-700 text-xs font-semibold hover:bg-blue-200 disabled:opacity-50">
+                  <Download size={13} /> XLSX
+                </button>
+                <button type="button" onClick={() => uploadTemplateMut.mutate({ format: "csv", lang })} disabled={uploadTemplateMut.isPending} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-100 text-blue-700 text-xs font-semibold hover:bg-blue-200 disabled:opacity-50">
+                  <Download size={13} /> CSV
+                </button>
+              </div>
             </div>
 
             {/* Required columns info */}
@@ -404,7 +290,7 @@ function ExcelImportModal({
                 {[
                   "اسم الأصل",
                   "الفئة",
-                  "اسم الفرع",
+                  "معرّف الفرع",
                   "رقم الفاتورة",
                   "التكلفة (ر.س)",
                   "العمر الافتراضي (شهر) — لا يُستخدم لحساب إهلاك",
@@ -449,10 +335,11 @@ function ExcelImportModal({
                 <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={allSelected}
+                      checked={allSelected}
+                      disabled={validRows.length === 0}
                     onChange={(e) =>
                       setRows((p) =>
-                        p.map((r) => ({ ...r, selected: e.target.checked })),
+                        p.map((r) => r.errors.length === 0 ? ({ ...r, selected: e.target.checked }) : r),
                       )
                     }
                     className="rounded"
@@ -475,19 +362,21 @@ function ExcelImportModal({
                     <th className="px-3 py-2.5 text-center">التكلفة</th>
                     <th className="px-3 py-2.5 text-center">العمر (شهر) — دون إهلاك</th>
                     <th className="px-3 py-2.5 text-center">أمين العهدة</th>
+                    <th className="px-3 py-2.5 text-right">التحقق</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr
                       key={r.rowId}
-                      className={`border-b border-gray-50 hover:bg-gray-50/60 transition-colors ${!r.selected ? "opacity-40" : ""}`}
+                      className={`border-b border-gray-50 hover:bg-gray-50/60 transition-colors ${r.errors.length ? "bg-red-50/70" : !r.selected ? "opacity-60" : ""}`}
                     >
                       <td className="px-3 py-2.5 text-center">
                         <input
                           type="checkbox"
                           aria-label={t(`تحديد الأصل ${r.name || "بلا اسم"} (صف ${r.rowId}) للاستيراد`, `Select asset ${r.name || "unnamed"} (row ${r.rowId}) for import`)}
                           checked={r.selected}
+                          disabled={r.errors.length > 0}
                           onChange={(e) =>
                             setRows((p) =>
                               p.map((x) =>
@@ -508,51 +397,7 @@ function ExcelImportModal({
                           {r.cat}
                         </Badge>
                       </td>
-                      <td className="px-3 py-2.5">
-                        {r.branchEditing ? (
-                          <select
-                            value={r.branch}
-                            onChange={(e) =>
-                              setRows((p) =>
-                                p.map((x) =>
-                                  x.rowId === r.rowId
-                                    ? {
-                                        ...x,
-                                        branch: e.target.value,
-                                        branchEditing: false,
-                                      }
-                                    : x,
-                                ),
-                              )
-                            }
-                            autoFocus
-                            className="text-xs border border-emerald-300 rounded-lg px-2 py-1 w-full"
-                          >
-                            {ALL_BRANCHES.map((b) => (
-                              <option key={b}>{b}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <button
-                            onClick={() =>
-                              setRows((p) =>
-                                p.map((x) =>
-                                  x.rowId === r.rowId
-                                    ? { ...x, branchEditing: true }
-                                    : x,
-                                ),
-                              )
-                            }
-                            className="text-xs text-emerald-700 font-semibold hover:underline flex items-center gap-1 group"
-                          >
-                            {r.branch}
-                            <Edit2
-                              size={10}
-                              className="opacity-0 group-hover:opacity-100"
-                            />
-                          </button>
-                        )}
-                      </td>
+                      <td className="px-3 py-2.5 text-xs text-emerald-800" title={r.branchId}>{r.branch}</td>
                       <td className="px-3 py-2.5 text-center font-mono text-xs text-gray-500">
                         {r.invNum}
                       </td>
@@ -565,6 +410,7 @@ function ExcelImportModal({
                       <td className="px-3 py-2.5 text-center text-xs text-orange-700 font-semibold">
                         {r.custodian}
                       </td>
+                      <td className="px-3 py-2.5 text-xs text-red-700">{r.errors.map((error, index) => <p key={`${error.messageAr ?? error.message}-${index}`}>{lang === "ar" ? error.messageAr ?? error.message : error.message ?? error.messageAr}</p>)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -598,7 +444,7 @@ function ExcelImportModal({
                     className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs"
                   >
                     <span className="font-semibold text-emerald-800">
-                      {branch}
+                      {brRows[0]?.branch || branch}
                     </span>
                     <Badge className="bg-emerald-200 text-emerald-800 text-[9px]">
                       {brRows.length} أصل
@@ -614,7 +460,7 @@ function ExcelImportModal({
                 <Btn
                   variant="primary"
                   onClick={confirmImport}
-                  disabled={selectedRows.length === 0}
+                  disabled={selectedRows.length === 0 || !batchId || importMut.isPending}
                 >
                   <Send size={13} /> تأكيد الاستيراد وإرسال الإشعارات (
                   {selectedRows.length} أصل · {Object.keys(branchGroups).length}{" "}
@@ -633,35 +479,27 @@ function ExcelImportModal({
             </div>
             <div>
               <h3 className="font-bold text-gray-900 text-xl">
-                تم الاستيراد والإرسال بنجاح!
+                تم تثبيت نتيجة الاستيراد من الخادم
               </h3>
               <p className="text-gray-500 text-sm mt-1">
-                تم إضافة {selectedRows.length} أصل وإرسال إشعار لكل فرع على
-                الموبايل
+                أنشأ الخادم {result?.createdRows ?? 0} أصلًا من أصل {result?.parsedRows ?? rows.length} صف.
               </p>
             </div>
             <div className="w-full max-w-lg space-y-2">
-              {Object.entries(branchGroups).map(([branch, brRows]) => (
+              {(result?.createdAssets ?? []).map((asset) => (
                 <div
-                  key={branch}
+                  key={asset.id}
                   className="flex items-center justify-between bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-3"
                 >
                   <div className="flex items-center gap-2">
-                    <Smartphone size={14} className="text-emerald-600" />
-                    <span className="font-semibold text-emerald-900 text-sm">
-                      {branch}
-                    </span>
+                    <CheckCircle2 size={14} className="text-emerald-600" />
+                    <span className="font-semibold text-emerald-900 text-sm">{asset.publicId} · {asset.name}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge className="bg-emerald-200 text-emerald-800 text-[10px]">
-                      {brRows.length} أصل
-                    </Badge>
                     <span className="font-mono text-emerald-700 font-bold text-sm">
-                      {fmtAmt(brRows.reduce((s, r) => s + r.cost, 0))} ر.س
+                      {fmtAmt(asset.costHalalas / 100)} ر.س
                     </span>
-                    <Badge className="bg-blue-50 text-blue-700 border border-blue-100 text-[10px]">
-                      📱 إشعار أُرسل
-                    </Badge>
+                    <Badge className="bg-blue-50 text-blue-700 border border-blue-100 text-[10px]">{asset.status}</Badge>
                   </div>
                 </div>
               ))}
@@ -671,8 +509,7 @@ function ExcelImportModal({
                 <Bell size={12} /> انتظر تأكيد مديري الفروع
               </p>
               <p className="text-xs text-amber-600 mt-1">
-                سيظهر كل أصل في سجلك بحالة "ينتظر تأكيد الفرع" حتى يقوم مدير
-                الفرع بالتأكيد عبر تطبيق الموبايل.
+                نتائج هذه القائمة من قاعدة البيانات؛ تظهر الأصول بحالة انتظار تأكيد الفرع وفق FR-06.
               </p>
             </div>
             <Btn variant="primary" onClick={onClose}>
@@ -919,42 +756,9 @@ export function AccAssets({ navigate }: PageProps) {
   };
 
   const confirmDraftToAssets = (draftId: string) => {
-    const draft = drafts.find((d) => d.draftId === draftId);
-    if (!draft) return;
-    const costPerUnit = Math.round(draft.amount / Math.max(draft.qty, 1));
-    const newEntries: AssetEntry[] = draft.targetBranches.flatMap((br, bi) =>
-      Array.from({ length: draft.qty }, (_, qi) => ({
-        id: `FA-${String(assets.length + 1 + bi * draft.qty + qi).padStart(3, "0")}`,
-        serverId: `FA-${String(assets.length + 1 + bi * draft.qty + qi).padStart(3, "0")}`,
-        name:
-          draft.qty > 1 ? `${draft.assetName} (${qi + 1})` : draft.assetName,
-        cat: draft.cat as AssetCat,
-        branchId: resolveBranchId(br),
-        branch: br,
-        cost: costPerUnit,
-        costFormatted: `${fmtAmt(costPerUnit)} ر.س`,
-        originalValueDocumented: true,
-        book: costPerUnit,
-        usefulLife: draft.usefulLife,
-        case_: "acc_register" as const,
-        status: "pending_branch" as AssetStatus,
-        invNum: draft.invNum,
-        submittedBy: "المحاسب — تحويل من مصروف",
-        date: "اليوم",
-        custodian: draft.custodian,
-        custodianId: null,
-        history: [
-          {
-            date: "اليوم",
-            from: "—",
-            to: draft.custodian,
-            note: `تحويل من فاتورة مصروف ${draft.invNum} (${draft.vendor}) — مصدر: ${draft.expenseBranch}`,
-            by: "المحاسب",
-          },
-        ],
-      })),
-    );
-    setAssets((p) => [...p, ...newEntries]);
+    if (!drafts.some((draft) => draft.draftId === draftId)) return;
+    // The confirmation hook refreshes both drafts and register from persisted
+    // server state; do not invent local IDs, branches, or per-unit values.
     confirmDraft(draftId);
     setReviewingDraft(null);
   };
@@ -1124,7 +928,7 @@ export function AccAssets({ navigate }: PageProps) {
               ))}
             </div>
             <button
-              onClick={() => exportAssetsMut.mutate({ format: "xlsx" })}
+              onClick={() => exportAssetsMut.mutate({ format: "xlsx", category: filterCat, branchId: filterBranchId, brandId: filterBrandId, status: filterStatus, year: filterYear, search: searchQuery })}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-50 text-gray-600 border border-gray-200 text-xs font-semibold hover:bg-gray-100 transition-all"
             >
               <FileText size={11} /> تصدير Excel
@@ -2461,8 +2265,6 @@ export function AccAssets({ navigate }: PageProps) {
       {/* ── EXCEL IMPORT MODAL ──────────────────────────────────── */}
       {showImportModal && (
         <ExcelImportModal
-          assets={assets}
-          setAssets={setAssets}
           onClose={() => setShowImportModal(false)}
         />
       )}

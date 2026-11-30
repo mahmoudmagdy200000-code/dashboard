@@ -11,6 +11,7 @@ import type {
   AssetDraft,
   AssetEnumsCatalogue,
   AssetImportResult,
+  AssetImportPreview,
   AssetsRegisterResponse,
   ConfirmDraftResponse,
 } from "../types/company";
@@ -94,15 +95,36 @@ export function usePatchAsset() {
   });
 }
 
-// ─── Register import (T05 §13) ───────────────────────────────────────────────
-export function useImportAssets() {
+// ─── Register import preview and selected-row confirmation (FA-05) ───────────
+export function usePreviewAssetsImport() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (file: File) => {
       const form = new FormData();
       form.append("file", file);
+      const res = await api.post<AssetImportPreview>(
+        "/company/me/assets/import/preview",
+        form,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["assets"] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e, "ar")),
+  });
+}
+
+export function useConfirmAssetsImport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, batchId, selectedRowIds }: { file: File; batchId: string; selectedRowIds: string[] }) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("selectedRowIds", JSON.stringify(selectedRowIds));
       const res = await api.post<AssetImportResult>(
-        "/company/me/assets/import",
+        `/company/me/assets/import/${encodeURIComponent(batchId)}/confirm`,
         form,
         { headers: { "Content-Type": "multipart/form-data" } },
       );
@@ -110,28 +132,39 @@ export function useImportAssets() {
     },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["assets"] });
-      const failed = data.errors?.length ?? 0;
-      if (failed > 0) {
-        toast.warning(`تم استيراد ${data.createdRows} من ${data.parsedRows} — ${failed} صف مرفوض`);
-      } else {
-        toast.success(`تم استيراد ${data.createdRows} أصل من ${data.parsedRows}`);
-      }
+      toast.success(`تم تثبيت ${data.createdRows} أصل من المعاينة`);
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),
   });
+}
+
+export function useDownloadAssetImportTemplate() {
+  return useMutation({
+    mutationFn: async ({ format, lang }: { format: "xlsx" | "csv"; lang: "ar" | "en" }) => {
+      await downloadBlob("/company/me/assets/import/template", `fixed-assets-template.${format}`, { format, lang });
+    },
+    onError: (e) => toast.error(getErrorMessage(e, "ar")),
+  });
+}
+
+// Legacy accountant screen now uses the same preview-only contract as the
+// dedicated register page. Confirmation always requires selected row IDs.
+export function useImportAssets() {
+  return usePreviewAssetsImport();
 }
 
 // ─── Register export (T05 §12) ───────────────────────────────────────────────
 export function useExportAssets() {
   return useMutation({
     mutationFn: async (
-      filter: { format?: "xlsx" | "csv"; category?: string; branchId?: string } = {},
+      filter: { format?: "xlsx" | "csv"; category?: string; branchId?: string; brandId?: string; status?: string; year?: string; search?: string } = {},
     ) => {
       const fmt = filter.format ?? "xlsx";
+      const params = Object.fromEntries(Object.entries({ ...filter, format: fmt }).filter(([, value]) => value !== undefined && value !== "" && value !== "all" && value !== "الكل"));
       await downloadBlob(
-        "/company/me/assets/export",
+        "/accountant/assets/export",
         `assets.${fmt}`,
-        { ...filter, format: fmt },
+        params,
       );
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),

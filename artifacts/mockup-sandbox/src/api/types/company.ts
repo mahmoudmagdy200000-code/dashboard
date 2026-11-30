@@ -756,12 +756,26 @@ export interface ConfirmDraftResponse {
 }
 
 export interface AssetImportResult {
-  jobId: string;
+  batchId: string;
   parsedRows: number;
   createdRows: number;
-  count: number;
-  imported: Array<Partial<Asset> & { publicId: string; name: string }>;
-  errors: Array<{ row: number; message: string }>;
+  createdAssets: Array<Pick<Asset, "id" | "publicId" | "name" | "branchId" | "status"> & { costHalalas: number }>;
+  rejectedRows: Array<{ rowId: string; rowNumber: number; errors: Array<{ code: string; message?: string; messageAr?: string }> }>;
+}
+
+export interface AssetImportPreview {
+  batchId: string;
+  fileName: string;
+  fileHash: string;
+  rows: Array<{
+    rowId: string;
+    rowNumber: number;
+    selected: boolean;
+    asset: { name: string; category: string | null; branchId: string | null; branchName: string | null; invNum: string | null; serial: string | null; costHalalas: number; usefulLifeMonths: number | null; custodian: string | null; notes: string | null };
+    errors: Array<{ code: string; message?: string; messageAr?: string }>;
+  }>;
+  summary: { parsedRows: number; validRows: number; invalidRows: number };
+  branches: Array<{ id: string; name: string }>;
 }
 
 /** Asset-category lookup row (T05 §14). */

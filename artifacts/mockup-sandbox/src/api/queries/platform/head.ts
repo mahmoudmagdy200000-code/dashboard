@@ -57,6 +57,7 @@ export function useHeadOperationalModule(moduleKey: HeadOperationalModule) {
       });
       return res.data;
     },
+    enabled: moduleKey !== "assets",
     staleTime: 15_000,
   });
 }
