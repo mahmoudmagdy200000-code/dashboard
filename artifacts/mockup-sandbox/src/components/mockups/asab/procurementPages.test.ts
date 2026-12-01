@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { fmtAmt } from "./_shared/formatters.ts";
 import { ProcOverview } from "./_pages/procurement/ProcOverview.tsx";
 import { ProcReports } from "./_pages/procurement/ProcReports.tsx";
@@ -190,4 +191,36 @@ test("ProcNewOrders filtering, consumption assessment, and mutation payload cont
     { orderItemId: "i1", quantity: 7 },
     { orderItemId: "i2", quantity: 5 },
   ]);
+});
+
+test("PUR-01: CompanyDashboard New Requests (proc-new) wires ProcNewOrders to scoped mobile purchase-orders hooks while preserving /orders flow", () => {
+  const dashSrc = readFileSync(new URL("./CompanyDashboard.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const procNewOrdersSrc = readFileSync(new URL("./_pages/procurement/ProcNewOrders.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const platformProcSrc = readFileSync(new URL("../../../api/queries/platform/procurement.ts", import.meta.url), "utf8").replace(/\s+/g, " ");
+
+  assert.match(dashSrc, /import \{ ProcNewOrders \} from "\.\/_pages\/procurement\/ProcNewOrders"/);
+  assert.match(dashSrc, /if\s*\(\s*page\s*===\s*"proc-new"\s*\)\s*return\s*<ProcNew role=\{role\}/);
+  assert.match(dashSrc, /function ProcNew\(\{\s*role[^}]*\}/);
+  assert.match(dashSrc, /<ProcNewOrders role=\{role === "procurement" \? "procurement" : "accountant"\}/);
+  assert.match(dashSrc, /useProcurementOrders\(/);
+  assert.match(dashSrc, /useCreateProcurementOrder\(/);
+  assert.match(dashSrc, /updateOrderMut/);
+
+  assert.match(procNewOrdersSrc, /const canApproveFinancial = role === "procurement";/);
+  assert.match(procNewOrdersSrc, /useProcurementBranches\(\)/);
+  assert.match(procNewOrdersSrc, /usePurchaseOrders\(\{\s*status:\s*"incoming",\s*page,\s*\.\.\.\(filterBranchId\s*\?\s*\{\s*branchId:\s*filterBranchId\s*\}\s*:\s*\{\}\),\s*\.\.\.\(filterPriority\s*\?\s*\{\s*priority:\s*filterPriority\s*\}\s*:\s*\{\}\),\s*\}\)/);
+  assert.match(procNewOrdersSrc, /setFilterBranchId\(nextBranchId\);[^}]*setPage\(1\)/);
+  assert.match(procNewOrdersSrc, /setFilterPriority\(nextPriority\);[^}]*setPage\(1\)/);
+  assert.match(procNewOrdersSrc, /setFilterBranchId\(""\);\s*setFilterPriority\(""\);[^}]*setPage\(1\)/);
+  assert.match(procNewOrdersSrc, /value=\{String\(totalIncoming\)\}/);
+  assert.match(procNewOrdersSrc, /pageMeta\?\.totalPages\s*\?\?\s*pageMeta\?\.last_page/);
+  assert.match(procNewOrdersSrc, /const clampingPage = Boolean\(apiOrdersPage && page > totalPages\);/);
+  assert.match(procNewOrdersSrc, /if\s*\(clampingPage\)\s*\{[^}]*setPage\(totalPages\)/);
+  assert.match(procNewOrdersSrc, /data-current-page=\{listReady \? String\(resolvedPage\) : undefined\}/);
+  assert.match(procNewOrdersSrc, /New requests pagination/);
+  assert.match(procNewOrdersSrc, /usePurchaseOrder\(/);
+  assert.match(procNewOrdersSrc, /useApprovePurchaseOrder\(\)/);
+
+  assert.match(platformProcSrc, /const poBase = \(\) => `\$\{procBase\(\)\}\/purchase-orders`;/);
+  assert.match(platformProcSrc, /procurementPlatformScope \? "\/lookups\/branches" : "\/company\/me\/lookups\/branches"/);
 });
