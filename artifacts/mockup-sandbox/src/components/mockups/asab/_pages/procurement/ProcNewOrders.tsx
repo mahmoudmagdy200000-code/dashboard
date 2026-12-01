@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Package,
   ShoppingCart,
@@ -14,6 +14,7 @@ import {
 import {
   usePurchaseOrders,
   usePurchaseOrder,
+  useProcurementBranches,
   useApprovePurchaseOrder,
   useBulkApprovePurchaseOrders,
   useRejectPurchaseOrder,
@@ -32,8 +33,22 @@ export function ProcNewOrders({ role }: PageProps) {
   // partial-approve, or reject purchase orders. All other roles fail closed.
   const canApproveFinancial = role === "procurement";
 
+  const [page, setPage] = useState(1);
+  const [filterBranchId, setFilterBranchId] = useState("");
+  const [filterPriority, setFilterPriority] = useState<"" | "high" | "normal">("");
+
+  const branchesQ = useProcurementBranches();
+  const scopedBranches = branchesQ.data ?? [];
+
   // Incoming branch orders come from the purchase-orders BRIDGE (SAR floats).
-  const { data: apiOrdersPage } = usePurchaseOrders({ status: "incoming" });
+  const ordersQuery = usePurchaseOrders({
+    status: "incoming",
+    page,
+    ...(filterBranchId ? { branchId: filterBranchId } : {}),
+    ...(filterPriority ? { priority: filterPriority } : {}),
+  });
+  const { data: apiOrdersPage, isFetching: ordersFetching, isPending: ordersPending, isError: ordersError } = ordersQuery;
+  const pageMeta = (apiOrdersPage as any)?.meta;
   const rows = (((apiOrdersPage as any)?.data ?? []) as any[]).map((r) => ({
     id: r.id as string,
     orderNumber: (r.orderNumber ?? r.id) as string,
@@ -46,10 +61,28 @@ export function ProcNewOrders({ role }: PageProps) {
     total: (r.totalAmount ?? 0) as number,
     urgency: (r.priority === "high" ? "عاجل" : "عادي") as string,
   }));
+  const resolvedPage = apiOrdersPage
+    ? Math.max(1, Number(pageMeta?.page ?? pageMeta?.current_page ?? page) || page)
+    : page;
+  const totalPages = apiOrdersPage
+    ? Math.max(1, Number(pageMeta?.totalPages ?? pageMeta?.last_page ?? 1) || 1)
+    : 1;
+  const totalIncoming = apiOrdersPage
+    ? (pageMeta?.total != null ? Number(pageMeta.total) : rows.length)
+    : 0;
+  const clampingPage = Boolean(apiOrdersPage && page > totalPages);
+  const listBusy = ordersPending || ordersFetching || clampingPage;
+  const listReady = Boolean(apiOrdersPage && !listBusy && !ordersError && resolvedPage === page);
+
+  useEffect(() => {
+    if (clampingPage) {
+      setExpandedId(null);
+      setEditMode(null);
+      setPage(totalPages);
+    }
+  }, [clampingPage, totalPages]);
   const [groupBy, setGroupBy] = useState<"branch" | "supplier">("branch");
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [filterBranch, setFilterBranch] = useState("الكل");
-  const [filterUrgency, setFilterUrgency] = useState("الكل");
   const [approvedCount, setApprovedCount] = useState(0);
   // Reject editors — only one order open at a time.
   const [editMode, setEditMode] = useState<null | "partial" | "reject">(null);
@@ -85,14 +118,32 @@ export function ProcNewOrders({ role }: PageProps) {
     partialMut.mutate({ id, items, note: partialNote || undefined }, { onSuccess: () => { setEditMode(null); setExpandedId(null); } });
   };
 
-  const branchList = ["الكل", ...[...new Set(rows.map(o => o.branch))]];
-  const filteredOrders = rows.filter(o => {
-    if (filterBranch !== "الكل" && o.branch !== filterBranch) return false;
-    if (filterUrgency !== "الكل" && o.urgency !== filterUrgency) return false;
-    return true;
-  });
+  const hasActiveFilters = Boolean(filterBranchId || filterPriority);
+  const filteredOrders = rows;
   const pending = filteredOrders;
   const groupKeys = [...new Set(filteredOrders.map(o => groupBy === "branch" ? o.branch : o.supplier))];
+
+  const applyBranchFilter = (nextBranchId: string) => {
+    setFilterBranchId(nextBranchId);
+    setExpandedId(null);
+    setEditMode(null);
+    setPage(1);
+  };
+
+  const applyPriorityFilter = (nextPriority: "" | "high" | "normal") => {
+    setFilterPriority(nextPriority);
+    setExpandedId(null);
+    setEditMode(null);
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setFilterBranchId("");
+    setFilterPriority("");
+    setExpandedId(null);
+    setEditMode(null);
+    setPage(1);
+  };
 
   return (
     <div className="space-y-5" dir={dir}>
@@ -107,7 +158,7 @@ export function ProcNewOrders({ role }: PageProps) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <KpiCard label={t("طلبات جديدة معلقة", "Pending New Orders")} value={String(pending.length)} sub={t("من الفروع", "from branches")} icon={<ShoppingCart size={18} className="text-amber-600" />} accent="amber" />
+        <KpiCard label={t("طلبات جديدة معلقة", "Pending New Orders")} value={String(totalIncoming)} sub={hasActiveFilters ? t("مطابقة للفلاتر", "matching filters") : t("من الفروع", "from branches")} icon={<ShoppingCart size={18} className="text-amber-600" />} accent="amber" />
         <KpiCard label={t("تم اعتمادها", "Approved")} value={String(approvedCount)} sub={t("هذه الجلسة", "this session")} icon={<CheckCircle2 size={18} className="text-emerald-600" />} accent="emerald" />
         <KpiCard label={t("الموردون المعنيون", "Relevant Suppliers")} value={String(new Set(pending.map(o => o.supplierId).filter(Boolean)).size)} sub={t("يحتاجون موافقة", "need approval")} icon={<Truck size={18} className="text-blue-600" />} accent="blue" />
       </div>
@@ -117,23 +168,24 @@ export function ProcNewOrders({ role }: PageProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label htmlFor="proc-new-branch-filter" className="text-[11px] font-semibold text-gray-500 block mb-1">{t("الفرع", "Branch")}</label>
-            <select id="proc-new-branch-filter" value={filterBranch} onChange={e => setFilterBranch(e.target.value)} className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
-              {branchList.map(c => <option key={c} value={c}>{c === "الكل" ? t("الكل", "All") : c}</option>)}
+            <select id="proc-new-branch-filter" value={filterBranchId} onChange={e => applyBranchFilter(e.target.value)} className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
+              <option value="">{t("الكل", "All")}</option>
+              {scopedBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="proc-new-priority-filter" className="text-[11px] font-semibold text-gray-500 block mb-1">{t("الأولوية", "Priority")}</label>
-            <select id="proc-new-priority-filter" value={filterUrgency} onChange={e => setFilterUrgency(e.target.value)} className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
-              <option value="الكل">{t("الكل", "All")}</option>
-              <option value="عاجل">{t("عاجل", "Urgent")}</option>
-              <option value="عادي">{t("عادي", "Normal")}</option>
+            <select id="proc-new-priority-filter" value={filterPriority} onChange={e => applyPriorityFilter(e.target.value as "" | "high" | "normal")} className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
+              <option value="">{t("الكل", "All")}</option>
+              <option value="high">{t("عاجل", "Urgent")}</option>
+              <option value="normal">{t("عادي", "Normal")}</option>
             </select>
           </div>
         </div>
-        {(filterBranch !== "الكل" || filterUrgency !== "الكل") && (
-          <button onClick={() => { setFilterBranch("الكل"); setFilterUrgency("الكل"); }}
+        {hasActiveFilters && (
+          <button onClick={clearFilters}
             className="mt-2 text-xs text-purple-600 hover:underline flex items-center gap-1">
-            <RotateCcw size={11} /> {t("مسح الفلاتر", "Clear filters")} · {t("يظهر", "Showing")} {filteredOrders.length} {t("من", "of")} {rows.length} {t("طلب", "orders")}
+            <RotateCcw size={11} /> {t("مسح الفلاتر", "Clear filters")} · {t("يظهر", "Showing")} {rows.length} {t("من", "of")} {totalIncoming} {t("طلب", "orders")}
           </button>
         )}
       </div>
@@ -163,7 +215,24 @@ export function ProcNewOrders({ role }: PageProps) {
       </div>
 
       {/* Grouped orders */}
-      <div className="space-y-3">
+      <div
+        data-testid="proc-new-orders-list"
+        data-list-ready={listReady ? "true" : "false"}
+        data-current-page={listReady ? String(resolvedPage) : undefined}
+        data-total-pages={listReady ? String(totalPages) : undefined}
+        data-total-orders={listReady ? String(totalIncoming) : undefined}
+        className="space-y-3"
+      >
+        {ordersError ? (
+          <div className="bg-white rounded-xl border border-red-200 shadow-sm px-5 py-10 text-center text-sm text-red-700">
+            {t("تعذر تحميل الطلبات الجديدة", "Failed to load new orders")}
+          </div>
+        ) : listBusy ? (
+          <div className="bg-white rounded-xl border border-gray-100 shadow-sm px-5 py-10 text-center text-sm text-gray-400">
+            {t("جاري تحميل الطلبات...", "Loading orders...")}
+          </div>
+        ) : (
+          <>
         {groupKeys.length === 0 && <div className="bg-white rounded-xl border border-gray-100 shadow-sm px-5 py-10 text-center text-sm text-gray-400">{t("لا توجد طلبات جديدة من الفروع", "No new branch orders")}</div>}
         {groupKeys.map(groupKey => {
           const groupOrders = filteredOrders.filter(o => (groupBy === "branch" ? o.branch : o.supplier) === groupKey);
@@ -349,7 +418,41 @@ export function ProcNewOrders({ role }: PageProps) {
             </div>
           );
         })}
+          </>
+        )}
       </div>
+
+      {listReady && totalPages > 1 && (
+        <nav
+          aria-label={t("صفحات الطلبات الجديدة", "New requests pagination")}
+          data-current-page={String(resolvedPage)}
+          data-total-pages={String(totalPages)}
+          data-total-orders={String(totalIncoming)}
+          className="flex items-center justify-between px-5 py-3 rounded-xl border border-gray-100 bg-white shadow-sm text-xs text-gray-500"
+        >
+          <span>
+            {t("الصفحة", "Page")} {resolvedPage} {t("من", "of")} {totalPages} ({totalIncoming} {t("طلب", "orders")})
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={resolvedPage <= 1 || listBusy}
+              onClick={() => { setExpandedId(null); setEditMode(null); setPage(p => Math.max(1, p - 1)); }}
+              className="px-2.5 py-1 rounded border border-gray-200 bg-white disabled:opacity-40"
+            >
+              {t("السابق", "Previous")}
+            </button>
+            <button
+              type="button"
+              disabled={resolvedPage >= totalPages || listBusy}
+              onClick={() => { setExpandedId(null); setEditMode(null); setPage(p => Math.min(totalPages, p + 1)); }}
+              className="px-2.5 py-1 rounded border border-gray-200 bg-white disabled:opacity-40"
+            >
+              {t("التالي", "Next")}
+            </button>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

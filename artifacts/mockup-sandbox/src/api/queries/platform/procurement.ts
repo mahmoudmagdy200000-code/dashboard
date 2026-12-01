@@ -265,6 +265,7 @@ const poBase = () => `${procBase()}/purchase-orders`;
 const invalidatePO = (qc: ReturnType<typeof useQueryClient>) => {
   qc.invalidateQueries({ queryKey: ["platform", "procurement", "purchase-orders"] });
   qc.invalidateQueries({ queryKey: ["platform", "procurement", "overview"] });
+  qc.invalidateQueries({ queryKey: ["procurement", "overview"] });
 };
 
 /** List branch orders. Returns the FULL page so callers can read `meta.total`. */
@@ -283,6 +284,33 @@ export function usePurchaseOrders(
         return { data: d, meta: { page: 1, pageSize: d.length, total: d.length, totalPages: 1 } };
       }
       return d;
+    },
+  });
+}
+
+export interface ProcurementBranchOption {
+  id: string;
+  name: string;
+  brandId?: string | null;
+  restaurantId?: string | null;
+}
+
+/** Branches scoped to the signed-in role for procurement filters. */
+export function useProcurementBranches(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [
+      "platform",
+      "procurement",
+      "branches",
+      procurementPlatformScope ? "platform" : "company",
+    ] as const,
+    enabled: options.enabled ?? true,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const path = procurementPlatformScope ? "/lookups/branches" : "/company/me/lookups/branches";
+      const res = await api.get<ProcurementBranchOption[] | { data?: ProcurementBranchOption[] }>(path);
+      const raw = res.data as ProcurementBranchOption[] | { data?: ProcurementBranchOption[] } | undefined;
+      return Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []);
     },
   });
 }

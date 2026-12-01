@@ -2,6 +2,7 @@ import { HeadOperationalModuleData } from "./_pages/head/HeadOperationalModuleDa
 import { HeadSalesData, HeadShiftData } from "./_pages/head/HeadOperationalData";
 import { HeadEmployeeLedger } from "./_pages/head/HeadEmployeeLedger";
 import { HeadModuleRecords } from "./_pages/head/HeadModuleRecords";
+import { ProcNewOrders } from "./_pages/procurement/ProcNewOrders";
 if (typeof window !== "undefined") {
   import("./_group.css");
 }
@@ -2253,7 +2254,7 @@ export function ShiftOpPanel({ op, forHead, detail, loading, error }:{ op:COp; f
       <span>{t(ar,en)}</span><bdi className="font-mono">{money(value)}</bdi>
     </div>
   );
-  const rawReview = payload.pkg6Review ?? detail.reportReview;
+  const rawReview = detail.reportReview !== undefined ? detail.reportReview : payload.pkg6Review;
   const review = rawReview && typeof rawReview === "object" ? rawReview : null;
   const phase = review?.phase;
   const phaseLabels:Record<string,[string,string]> = {
@@ -10383,7 +10384,7 @@ function ProcOverview({ navigate }:{ navigate:(p:string)=>void }) {
   );
 }
 
-function ProcNew() {
+function ProcNew({ role, navigate }: { role: CRole | null; navigate: (p: string) => void }) {
   const { t, dir } = useCLang();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "approved" | "sent" | "rejected">("all");
@@ -10507,6 +10508,19 @@ function ProcNew() {
 
   return (
     <div className="space-y-5" dir={dir}>
+      <ProcNewOrders
+        role={role === "procurement" ? "procurement" : "accountant"}
+        navigate={navigate}
+        setModal={() => {}}
+        setDetailId={() => {}}
+        detailId={null}
+        ops={[]}
+        approveOp={() => {}}
+        rejectOp={() => {}}
+        finalApproveOp={() => {}}
+        bulkApprove={() => {}}
+      />
+      <div className="border-t border-gray-200 pt-6 space-y-5">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-800">{t("أوامر الشراء","Purchase Orders")}</h2>
@@ -10576,6 +10590,7 @@ function ProcNew() {
             </div>
           </div>
         )}
+      </div>
       </div>
       {showAdd&&(
         <div role="dialog" aria-modal="true" aria-label={t("أمر شراء جديد","New Purchase Order")} tabIndex={-1} onKeyDown={e => { if (e.key === "Escape") setShowAdd(false); }} className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={()=>setShowAdd(false)}>
@@ -10893,7 +10908,7 @@ export function PageRouter({ role, page, navigate, ops, approve, reject, request
   }
   if(role==="procurement") {
     if(page==="proc-overview")  return <ProcOverview navigate={navigate}/>;
-    if(page==="proc-new")       return <ProcNew/>;
+    if(page==="proc-new")       return <ProcNew role={role} navigate={navigate}/>;
     if(page==="proc-grouped")   return <ProcGrouped/>;
     if(page==="proc-sent")      return <ProcSent/>;
     if(page==="proc-suppliers") return <ProcSuppliers/>;
