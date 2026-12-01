@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -52,6 +52,11 @@ import { fmtAmt, hasEmployeeDebitWarning } from "../../_shared/formatters";
 import { BRANCHES } from "../../_shared/filterOps";
 import { useLang } from "../../_shared/LangContext";
 import type { PageProps } from "../../_shared/types";
+
+const incidentAmount = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 // Manual movement categories postable via T09 §A3.
 export const ASAB_EMP_CATEGORIES: {
@@ -243,7 +248,7 @@ export function AccEmployees({ setModal }: PageProps) {
       name: String(b?.name ?? b?.id ?? ""),
     }))
     .filter((b: any) => b.id);
-  const { data: statement } = useEmployeeMovements(
+  const { data: statement, isPending: statementPending, isError: statementError, refetch: refetchStatement } = useEmployeeMovements(
     selectedId,
     month || undefined,
   );
@@ -279,11 +284,17 @@ export function AccEmployees({ setModal }: PageProps) {
     ? getUnconfirmedIntent<any>("employee_settlement", selectedId, user?.id, (user as any)?.companyId)
     : null;
 
-  const [reviewSettlementId, setReviewSettlementId] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [reviewSuccess, setReviewSuccess] = useState("");
+
+  useEffect(() => {
+    setRejectionReason("");
+    setShowRejectForm(false);
+    setReviewError("");
+    setReviewSuccess("");
+  }, [selectedId]);
 
   const handleInitiateSettle = () => {
     setSettleError("");
@@ -339,9 +350,6 @@ export function AccEmployees({ setModal }: PageProps) {
           setShowSettleModal(false);
           setSettleReason("");
           setSettleError("");
-          if (data?.settlementId || data?.id) {
-            setReviewSettlementId(data?.settlementId ?? data?.id);
-          }
         },
         onError: (err: any) => {
           if (!isFinancialSessionActive(queryClient, capturedGen, intent.actorId, intent.companyId)) {
@@ -393,7 +401,6 @@ export function AccEmployees({ setModal }: PageProps) {
         onSuccess: () => {
           setReviewSuccess("تم اعتماد التسوية وترحيل القيد المحاسبي بنجاح");
           setReviewError("");
-          setReviewSettlementId("");
           setShowRejectForm(false);
         },
         onError: (err: any) => {
@@ -431,7 +438,6 @@ export function AccEmployees({ setModal }: PageProps) {
         onSuccess: () => {
           setReviewSuccess("تم رفض طلب التسوية دون إنشاء أي حركة مالية");
           setReviewError("");
-          setReviewSettlementId("");
           setRejectionReason("");
           setShowRejectForm(false);
         },
@@ -705,7 +711,7 @@ export function AccEmployees({ setModal }: PageProps) {
                       </button>
                     </div>
                     <p className="text-xs text-gray-600">
-                      رصيد الموظف القائم: <span className="font-semibold">{fmtAmt(bal)} ر.س</span>. لا يتم ترحيل أي أثر مالي إلا بعد اعتماد رئيس الحسابات.
+                      رصيد الموظف القائم: <span className="font-semibold">{fmtAmt(bal / 100)} ر.س</span>. لا يتم ترحيل أي أثر مالي إلا بعد اعتماد رئيس الحسابات.
                     </p>
                     {activeSettlementIntent?.status === "timed_out" && (
                       <p className="text-xs text-amber-700 bg-amber-100/70 p-2 rounded-lg font-medium">
@@ -744,28 +750,28 @@ export function AccEmployees({ setModal }: PageProps) {
                   </div>
                 )}
 
-                {isHead && statement?.settlementStatus === "under_review" && (
+                {isHead && statement?.settlementStatus === "under_review" && (() => {
+                  const authoritativeSid = String((statement as any)?.settlementId ?? "").trim();
+                  return (
                   <div className="mb-4 p-4 rounded-xl border border-amber-200 bg-amber-50/60 space-y-3" dir="rtl">
                     <div className="flex justify-between items-center">
                       <h4 className="text-xs font-bold text-amber-900">
                         لوحة مراجعة واعتماد طلب التسوية (رئيس الحسابات)
                       </h4>
+                      {authoritativeSid && (
+                        <span className="text-[11px] font-mono bg-amber-100 text-amber-800 px-2 py-0.5 rounded">
+                          {authoritativeSid}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-gray-600">
                       يوجد طلب تسوية معلق لهذا الموظف. يتطلب الاعتماد صلاحية رئيس الحسابات ولن يقبل النظام الاعتماد الذاتي.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="text"
-                        value={reviewSettlementId || (statement as any)?.settlementId || ""}
-                        onChange={(e) => setReviewSettlementId(e.target.value)}
-                        placeholder="معرف طلب التسوية (Settlement ID)"
-                        className="text-xs p-2 rounded-lg border border-amber-300 bg-white w-64 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                      />
                       <button
                         type="button"
-                        onClick={() => handleApproveSettlement(reviewSettlementId || (statement as any)?.settlementId)}
-                        disabled={approveSettlementMut.isPending || !(reviewSettlementId || (statement as any)?.settlementId)}
+                        onClick={() => handleApproveSettlement(authoritativeSid)}
+                        disabled={approveSettlementMut.isPending || rejectSettlementMut.isPending || !authoritativeSid}
                         className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
                       >
                         {approveSettlementMut.isPending ? "جاري الاعتماد..." : "اعتماد التسوية وترحيل القيد"}
@@ -789,8 +795,8 @@ export function AccEmployees({ setModal }: PageProps) {
                         />
                         <button
                           type="button"
-                          onClick={() => handleRejectSettlement(reviewSettlementId || (statement as any)?.settlementId)}
-                          disabled={rejectSettlementMut.isPending || rejectionReason.trim().length < 3}
+                          onClick={() => handleRejectSettlement(authoritativeSid)}
+                          disabled={rejectSettlementMut.isPending || approveSettlementMut.isPending || !authoritativeSid || rejectionReason.trim().length < 3}
                           className="px-3 py-1 bg-red-700 text-white rounded text-xs font-semibold hover:bg-red-800 disabled:opacity-50"
                         >
                           {rejectSettlementMut.isPending ? "جاري الرفض..." : "تأكيد الرفض (دون أثر مالي)"}
@@ -799,11 +805,9 @@ export function AccEmployees({ setModal }: PageProps) {
                     )}
                     {reviewError && <p className="text-xs text-red-600">{reviewError}</p>}
                     {reviewSuccess && <p className="text-xs text-emerald-700">{reviewSuccess}</p>}
-                    <p className="text-[10px] text-amber-800">
-                      ملاحظة فنية: مسار Backend 1c484bd0 لا يوفر قائمة لطلبات التسوية ويحجب المعرف من كشف الحساب. أدخل المعرف لتنفيذ الاعتماد أو الرفض عبر POST /company/me/employee-settlements/{'{id}'}/approve.
-                    </p>
                   </div>
-                )}
+                  );
+                })()}
                 {(custodySummary.isAvailable || custodySummary.pendingDeliveredHalalas > 0 || (selectedCustody?.entries?.length ?? 0) > 0) && (
                   <div
                     data-testid="acc-employees-custody-section"
@@ -1016,9 +1020,19 @@ export function AccEmployees({ setModal }: PageProps) {
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  {(statement?.movements ?? []).length === 0 && (
+                  {statementPending && (
+                    <p role="status" className="text-center text-gray-500 text-xs py-4">
+                      {t("جارٍ تحميل كشف الحساب", "Loading employee statement")}
+                    </p>
+                  )}
+                  {statementError && (
+                    <button type="button" className="text-xs text-red-700 py-4" onClick={() => void refetchStatement()}>
+                      {t("تعذر تحميل كشف الحساب. أعد المحاولة", "Could not load the statement. Retry")}
+                    </button>
+                  )}
+                  {statement && statement.movements.length === 0 && (
                     <p className="text-center text-gray-400 text-xs py-4">
-                      لا توجد حركات في هذه الفترة
+                      {t("لا توجد حركات في هذه الفترة", "No movements in this period")}
                     </p>
                   )}
                   {(statement?.movements ?? []).map((m) => (
@@ -1037,20 +1051,28 @@ export function AccEmployees({ setModal }: PageProps) {
                         </p>
                         <p className="text-[10px] text-gray-400">
                           {new Date(m.movementDate).toLocaleDateString("ar-SA")}{" "}
-                          · {m.categoryLabelAr} · {m.ref}
+                          · {m.category === "fixed_asset_debt"
+                            ? t("تحميل مديونية أصل ثابت", "Fixed asset debt")
+                            : m.categoryLabelAr} · {m.ref}
                         </p>
+                        {m.fixedAssetIncidentId && (
+                          <p className="break-all text-[10px] text-gray-500">
+                            {t("مرجع الواقعة", "Incident reference")}{" "}
+                            <bdi>{m.fixedAssetIncidentId}</bdi>
+                          </p>
+                        )}
                       </div>
                       <div className="text-left flex-shrink-0">
                         <span
                           className={`font-mono font-bold text-sm ${m.movementType === "credit" ? "text-emerald-600" : "text-red-600"}`}
                         >
                           {m.movementType === "credit" ? "+" : "-"}
-                          {fmtAmt(m.amountHalalas / 100)}
+                          {m.fixedAssetIncidentId ? incidentAmount.format(m.amountHalalas / 100) : fmtAmt(m.amountHalalas / 100)}
                         </span>
                         <p
                           className={`text-[9px] font-mono ${balColor(m.runningBalanceHalalas)}`}
                         >
-                          {fmtAmt(m.runningBalanceHalalas / 100)}
+                          {m.fixedAssetIncidentId ? incidentAmount.format(m.runningBalanceHalalas / 100) : fmtAmt(m.runningBalanceHalalas / 100)}
                         </p>
                       </div>
                     </div>

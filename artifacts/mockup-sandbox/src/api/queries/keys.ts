@@ -584,12 +584,21 @@ export interface PlatformAccountantOpsFilter {
 
 export interface PlatformAssetsFilter {
   viewMode?: "list" | "branch_report";
-  status?: "pending_branch" | "pending_accountant" | "confirmed" | "all";
+  status?:
+    | "pending_branch"
+    | "pending_accountant"
+    | "confirmed"
+    | "active"
+    | "maintenance"
+    | "retired"
+    | "all";
   category?: string;
   year?: string;
   branchId?: string;
   brandId?: string;
   search?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface PlatformInventoryFilter {

@@ -681,8 +681,11 @@ export interface Asset {
   branchId: string | null;
   branchName?: string | null;
   /** Purchase price (halalas). Server returns both `cost` and `priceHalalas`. */
-  cost: number;
-  priceHalalas: number;
+  cost: number | null;
+  priceHalalas: number | null;
+  costHalalas?: number | null;
+  originalValueHalalas?: number | null;
+  originalValueDocumented?: boolean;
   bookValue: number;
   bookValueHalalas: number;
   usefulLifeMonths: number;
@@ -713,11 +716,10 @@ export interface AssetDraft {
   amount: number;
   amountHalalas: number;
   usefulLifeMonths: number;
-  annualDepreciationHalalas: number;
-  monthlyDepreciationHalalas: number;
   qty: number;
   targetBranches: string[];
   custodian: string;
+  notes: string | null;
   status: "draft" | "confirmed" | "discarded";
   statusLabelAr?: string;
   createdAt: string;
@@ -735,6 +737,8 @@ export interface AssetsSummary {
   retired: number;
   total: number;
   bookValueTotal: number;
+  documentedOriginalValueTotalHalalas?: number | null;
+  undocumentedCount?: number;
 }
 
 /** Paginated register envelope (T05 §9). */
@@ -756,12 +760,26 @@ export interface ConfirmDraftResponse {
 }
 
 export interface AssetImportResult {
-  jobId: string;
+  batchId: string;
   parsedRows: number;
   createdRows: number;
-  count: number;
-  imported: Array<Partial<Asset> & { publicId: string; name: string }>;
-  errors: Array<{ row: number; message: string }>;
+  createdAssets: Array<Pick<Asset, "id" | "publicId" | "name" | "branchId" | "status"> & { costHalalas: number }>;
+  rejectedRows: Array<{ rowId: string; rowNumber: number; errors: Array<{ code: string; message?: string; messageAr?: string }> }>;
+}
+
+export interface AssetImportPreview {
+  batchId: string;
+  fileName: string;
+  fileHash: string;
+  rows: Array<{
+    rowId: string;
+    rowNumber: number;
+    selected: boolean;
+    asset: { name: string; category: string | null; branchId: string | null; branchName: string | null; invNum: string | null; serial: string | null; costHalalas: number | null; usefulLifeMonths: number | null; custodian: string | null; notes: string | null };
+    errors: Array<{ code: string; message?: string; messageAr?: string }>;
+  }>;
+  summary: { parsedRows: number; validRows: number; invalidRows: number };
+  branches: Array<{ id: string; name: string }>;
 }
 
 /** Asset-category lookup row (T05 §14). */
@@ -929,6 +947,7 @@ export type EmployeeMovementCategory =
   | "cash_variance"
   | "waste_charge"
   | "inventory_variance"
+  | "fixed_asset_debt"
   | string;
 
 /** A2 statement row — newest-first, each carries its own running balance. */
@@ -944,6 +963,7 @@ export interface EmployeeMovement {
   amountHalalas: number;
   amount: number;
   runningBalanceHalalas: number;
+  fixedAssetIncidentId?: string | null;
 }
 
 /** A2 — `GET …/employees/{id}/movements?month=` full statement payload. */

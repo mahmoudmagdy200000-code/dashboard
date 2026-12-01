@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect } from "react";
 import {
   CheckCircle2,
   Eye,
@@ -29,19 +29,23 @@ import {
 } from "lucide-react";
 import {
   usePlatformAssets,
+  usePlatformAssetAttachments,
   usePlatformAssetDrafts,
+  useConfirmPlatformAssetDraft,
+  useDeletePlatformAssetDraft,
   useExportAssets,
   useAdminUploadTemplate,
   useCreatePlatformAsset,
   useConfirmPlatformAsset,
   usePatchAsset,
-  useImportAssets,
+  useTransferPlatformAssetCustody,
+  usePlatformAssetCustodyEmployees,
+  usePreviewAssetsImport,
+  useConfirmAssetsImport,
+  useDownloadAssetImportTemplate,
 } from "../../../../../api/queries";
-import {
-  AssetDraftContext,
-  type AssetDraft,
-  type AssetCatType,
-} from "../../_shared/assetDraft";
+import { api } from "../../../../../api/client";
+import { ASSET_CAT_KEY_TO_LABEL } from "../../_shared/assetDraft";
 import { useLang } from "../../_shared/LangContext";
 import { fmtAmt } from "../../_shared/formatters";
 import { BRANCHES } from "../../_shared/filterOps";
@@ -50,198 +54,94 @@ import { Btn } from "../../components/Btn";
 import { Badge } from "../../components/Badge";
 import { KpiCard } from "../../components/KpiCard";
 import type { PageProps } from "../../_shared/types";
+import {
+  ASSET_CATEGORY_OPTIONS,
+  type BranchReportSummaryRow,
+  buildPlatformAssetsQueryParams,
+  canConfirmAssetRegistration,
+  findBranchReportSummaryById,
+  groupAssetsByBranchId,
+  resolveAssetBranchIdentity,
+  resolveAssetOriginalValueDisplay,
+  resolveAssetStatusBadge,
+  selectAssetsByBranchId,
+} from "../../assetPresentation";
 
-function ExcelImportModal({
-  assets,
-  setAssets,
-  onClose,
-}: {
-  assets: any[];
-  setAssets: (fn: (p: any[]) => any[]) => void;
-  onClose: () => void;
-}) {
+function ExcelImportModal({ onClose }: { onClose: () => void }) {
   const { t, lang, dir } = useLang();
-  const uploadTemplateMut = useAdminUploadTemplate();
-  const importMut = useImportAssets();
+  const uploadTemplateMut = useDownloadAssetImportTemplate();
+  const previewMut = usePreviewAssetsImport();
+  const importMut = useConfirmAssetsImport();
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   type ImportRow = {
-    rowId: number;
+    rowId: string;
+    rowNumber: number;
     name: string;
     cat: string;
     branch: string;
+    branchId: string;
     invNum: string;
-    cost: number;
+    cost: number | null;
     usefulLife: number;
     custodian: string;
     selected: boolean;
-    branchEditing: boolean;
+    errors: Array<{ message?: string; messageAr?: string }>;
   };
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState("");
-  const [rows, setRows] = useState<ImportRow[]>([
-    {
-      rowId: 1,
-      name: "ثلاجة صناعية سامسونج 800L",
-      cat: "معدات",
-      branch: "فرع الرياض - العليا",
-      invNum: "INV-B001",
-      cost: 32000,
-      usefulLife: 72,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 2,
-      name: "شاشة كاشير LG 27 بوصة",
-      cat: "تقنية",
-      branch: "فرع جدة - الحمراء",
-      invNum: "INV-B002",
-      cost: 4500,
-      usefulLife: 48,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 3,
-      name: "طاولات ستانلس × 6",
-      cat: "أثاث",
-      branch: "فرع مكة - المعابدة",
-      invNum: "INV-B003",
-      cost: 9800,
-      usefulLife: 60,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 4,
-      name: "مولّد كهربائي 50KW",
-      cat: "معدات",
-      branch: "فرع الدمام - الخبر",
-      invNum: "INV-B004",
-      cost: 68000,
-      usefulLife: 120,
-      custodian: "مدير الفرع",
-      selected: false,
-      branchEditing: false,
-    },
-    {
-      rowId: 5,
-      name: "كاميرات مراقبة × 8",
-      cat: "تقنية",
-      branch: "فرع الرياض - السليمانية",
-      invNum: "INV-B005",
-      cost: 12000,
-      usefulLife: 60,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 6,
-      name: "سيارة توصيل",
-      cat: "مركبات",
-      branch: "فرع جدة - العزيزية",
-      invNum: "INV-B006",
-      cost: 95000,
-      usefulLife: 60,
-      custodian: "سائق الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 7,
-      name: "طابعة فواتير إيبسون",
-      cat: "تقنية",
-      branch: "فرع الرياض - العليا",
-      invNum: "INV-B007",
-      cost: 2200,
-      usefulLife: 36,
-      custodian: "مدير الفرع",
-      selected: true,
-      branchEditing: false,
-    },
-    {
-      rowId: 8,
-      name: "مضخة ماء صناعية",
-      cat: "معدات",
-      branch: "فرع مكة - المعابدة",
-      invNum: "INV-B008",
-      cost: 7500,
-      usefulLife: 84,
-      custodian: "مدير الفرع",
-      selected: false,
-      branchEditing: false,
-    },
-  ]);
-  const [importSent, setImportSent] = useState(false);
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [result, setResult] = useState<import("../../../../../api/types/company").AssetImportResult | null>(null);
 
   const selectedRows = rows.filter((r) => r.selected);
-  const allSelected = rows.every((r) => r.selected);
+  const validRows = rows.filter((r) => r.errors.length === 0);
+  const allSelected = validRows.length > 0 && validRows.every((r) => r.selected);
 
   const branchGroups = selectedRows.reduce<Record<string, ImportRow[]>>(
     (acc, r) => {
-      if (!acc[r.branch]) acc[r.branch] = [];
-      acc[r.branch].push(r);
+      if (!acc[r.branchId]) acc[r.branchId] = [];
+      acc[r.branchId].push(r);
       return acc;
     },
     {},
   );
 
-  // Pick a real file → preview step. If no file object (synthetic click), keep the demo preview.
+  // Render the parsed rows returned by the server for this exact file.
   const pickFile = (f: File | null, name: string) => {
+    if (!f) return;
     setPickedFile(f);
     setFileName(name);
-    setTimeout(() => setStep(2), 300);
-  };
-
-  // Real import (T05 §13): POST /company/me/assets/import (multipart). Server parses + creates.
-  const confirmImport = () => {
-    if (pickedFile) {
-      importMut.mutate(pickedFile, {
-        onSuccess: () => {
-          setImportSent(true);
-          setStep(3);
-        },
-      });
-      return;
-    }
-    // No real file chosen (demo click) — fall back to a local preview add so the flow stays usable.
-    setAssets((prev) => {
-      const newEntries = selectedRows.map((r, i) => ({
-        id: `FA-${String(prev.length + i + 1).padStart(3, "0")}`,
-        name: r.name,
-        cat: r.cat as any,
-        branch: r.branch,
-        cost: r.cost,
-        book: r.cost,
-        usefulLife: r.usefulLife,
-        case_: "acc_register" as const,
-        status: "pending_branch" as const,
-        invNum: r.invNum,
-        submittedBy: "المحاسب — استيراد Excel",
-        date: "اليوم",
-        custodian: r.custodian,
-        history: [
-          {
-            date: "اليوم",
-            from: "—",
-            to: r.custodian,
-            note: `مستورد من Excel (${fileName})`,
-            by: "المحاسب",
-          },
-        ],
-      }));
-      return [...prev, ...newEntries];
+    setRows([]);
+    setBatchId(null);
+    previewMut.mutate(f, {
+      onSuccess: (preview) => {
+        setBatchId(preview.batchId);
+        setRows(preview.rows.map((row) => ({
+          rowId: row.rowId,
+          rowNumber: row.rowNumber,
+          name: row.asset.name,
+          cat: row.asset.category ?? "—",
+          branch: row.asset.branchName ?? "—",
+          branchId: row.asset.branchId ?? "",
+          invNum: row.asset.invNum ?? "—",
+          cost: row.asset.costHalalas === null ? null : row.asset.costHalalas / 100,
+          usefulLife: row.asset.usefulLifeMonths ?? 0,
+          custodian: row.asset.custodian ?? "—",
+          selected: row.selected,
+          errors: row.errors,
+        })));
+        setStep(2);
+      },
     });
-    setImportSent(true);
-    setStep(3);
   };
 
-  const ALL_BRANCHES: string[] = [];
+  const confirmImport = () => {
+    if (!pickedFile || !batchId || selectedRows.length === 0) return;
+    importMut.mutate({ file: pickedFile, batchId, selectedRowIds: selectedRows.map((row) => row.rowId) }, {
+      onSuccess: (saved) => { setResult(saved); setStep(3); },
+    });
+  };
 
   return (
     <div
@@ -257,11 +157,13 @@ function ExcelImportModal({
         <div className="px-6 py-4 bg-gradient-to-l from-emerald-700 to-emerald-600 text-white flex items-center justify-between flex-shrink-0">
           <div>
             <h3 className="font-bold text-base flex items-center gap-2">
-              <Upload size={16} /> استيراد أصول من Excel
+              <Upload size={16} /> {t("استيراد أصول من Excel", "Import Assets from Excel")}
             </h3>
             <p className="text-emerald-200 text-xs mt-0.5">
-              استيراد دفعي لأصول متعددة — يُرسَل لكل فرع إشعار مستقل على
-              الموبايل
+              {t(
+                "استيراد دفعي لأصول متعددة — يُرسَل لكل فرع إشعار مستقل على الموبايل",
+                "Batch import for multiple assets — each branch receives an independent mobile notification",
+              )}
             </p>
           </div>
           <div className="flex items-center gap-4">
@@ -294,9 +196,9 @@ function ExcelImportModal({
         {/* Step labels */}
         <div className="flex border-b border-gray-100 bg-gray-50/60 flex-shrink-0">
           {[
-            { n: 1, l: "رفع الملف" },
-            { n: 2, l: "مراجعة البيانات" },
-            { n: 3, l: "تم الإرسال" },
+            { n: 1, l: t("رفع الملف", "Upload File") },
+            { n: 2, l: t("مراجعة البيانات", "Review Data") },
+            { n: 3, l: t("تم الإرسال", "Submitted") },
           ].map((s) => (
             <div
               key={s.n}
@@ -343,10 +245,10 @@ function ExcelImportModal({
               </div>
               <div className="text-center">
                 <p className="font-bold text-gray-800 text-base">
-                  اسحب ملف Excel هنا أو اضغط للتصفح
+                  {t("اسحب ملف Excel هنا أو اضغط للتصفح", "Drag an Excel file here or click to browse")}
                 </p>
                 <p className="text-gray-400 text-sm mt-1">
-                  يدعم: .xlsx · .xls · .csv — الحجم الأقصى 10MB
+                  {t("يدعم: .xlsx · .xls · .csv — الحجم الأقصى 10MB", "Supports: .xlsx · .xls · .csv — Max size 10MB")}
                 </p>
               </div>
               <Btn variant="primary">
@@ -362,38 +264,41 @@ function ExcelImportModal({
                 </div>
                 <div>
                   <p className="font-semibold text-blue-900 text-sm">
-                    قالب Excel الجاهز
+                    {t("قالب Excel الجاهز", "Ready Excel Template")}
                   </p>
                   <p className="text-blue-600 text-xs mt-0.5">
-                    حمّل القالب المطلوب بالأعمدة الصحيحة لضمان الاستيراد السليم
+                    {t(
+                      "حمّل القالب المطلوب بالأعمدة الصحيحة لضمان الاستيراد السليم",
+                      "Download the required template with the exact columns for clean import",
+                    )}
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() =>
-                  uploadTemplateMut.mutate({ type: "fixed-assets" })
-                }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-100 text-blue-700 text-xs font-semibold hover:bg-blue-200 transition-all"
-              >
-                <Download size={13} /> تحميل القالب
-              </button>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => uploadTemplateMut.mutate({ format: "xlsx", lang })} disabled={uploadTemplateMut.isPending} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-100 text-blue-700 text-xs font-semibold hover:bg-blue-200 disabled:opacity-50">
+                  <Download size={13} /> XLSX
+                </button>
+                <button type="button" onClick={() => uploadTemplateMut.mutate({ format: "csv", lang })} disabled={uploadTemplateMut.isPending} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-100 text-blue-700 text-xs font-semibold hover:bg-blue-200 disabled:opacity-50">
+                  <Download size={13} /> CSV
+                </button>
+              </div>
             </div>
 
             {/* Required columns info */}
             <div className="w-full bg-gray-50 border border-gray-100 rounded-xl p-4">
               <p className="text-xs font-bold text-gray-700 mb-2">
-                📋 الأعمدة المطلوبة في الملف:
+                {t("📋 الأعمدة المطلوبة في الملف:", "📋 Required file columns:")}
               </p>
               <div className="grid grid-cols-4 gap-2">
                 {[
-                  "اسم الأصل",
-                  "الفئة",
-                  "اسم الفرع",
-                  "رقم الفاتورة",
-                  "التكلفة (ر.س)",
-                  "العمر الافتراضي (شهر) — لا يُستخدم لحساب إهلاك",
-                  "أمين العهدة",
-                  "ملاحظات",
+                  t("اسم الأصل", "Asset Name"),
+                  t("الفئة", "Category"),
+                  t("معرّف الفرع", "Branch ID"),
+                  t("رقم الفاتورة", "Invoice No."),
+                  t("التكلفة (ر.س)", "Cost (SAR)"),
+                  t("العمر الافتراضي (شهر) — لا يُستخدم لحساب إهلاك", "Useful Life (mo) — not used for depreciation"),
+                  t("أمين العهدة", "Custodian"),
+                  t("ملاحظات", "Notes"),
                 ].map((col) => (
                   <div
                     key={col}
@@ -424,8 +329,10 @@ function ExcelImportModal({
                     {fileName || "assets_import.xlsx"}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {rows.length} صف مُكتشف · {selectedRows.length} محدد
-                    للاستيراد
+                    {t(
+                      `${rows.length} صف مُكتشف · ${selectedRows.length} محدد للاستيراد`,
+                      `${rows.length} rows detected · ${selectedRows.length} selected for import`,
+                    )}
                   </p>
                 </div>
               </div>
@@ -433,15 +340,16 @@ function ExcelImportModal({
                 <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={allSelected}
+                      checked={allSelected}
+                      disabled={validRows.length === 0}
                     onChange={(e) =>
                       setRows((p) =>
-                        p.map((r) => ({ ...r, selected: e.target.checked })),
+                        p.map((r) => r.errors.length === 0 ? ({ ...r, selected: e.target.checked }) : r),
                       )
                     }
                     className="rounded"
                   />
-                  تحديد الكل
+                  {t("تحديد الكل", "Select All")}
                 </label>
               </div>
             </div>
@@ -452,26 +360,28 @@ function ExcelImportModal({
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 font-semibold">
                     <th className="px-3 py-2.5 text-center w-8">✔</th>
-                    <th className="px-3 py-2.5 text-right">اسم الأصل</th>
-                    <th className="px-3 py-2.5 text-center">الفئة</th>
-                    <th className="px-3 py-2.5 text-right">الفرع</th>
-                    <th className="px-3 py-2.5 text-center">رقم الفاتورة</th>
-                    <th className="px-3 py-2.5 text-center">التكلفة</th>
-                    <th className="px-3 py-2.5 text-center">العمر (شهر) — دون إهلاك</th>
-                    <th className="px-3 py-2.5 text-center">أمين العهدة</th>
+                    <th className="px-3 py-2.5 text-right">{t("اسم الأصل", "Asset Name")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("الفئة", "Category")}</th>
+                    <th className="px-3 py-2.5 text-right">{t("الفرع", "Branch")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("رقم الفاتورة", "Invoice No.")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("التكلفة", "Cost")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("العمر (شهر) — دون إهلاك", "Life (mo) — no depr.")}</th>
+                    <th className="px-3 py-2.5 text-center">{t("أمين العهدة", "Custodian")}</th>
+                    <th className="px-3 py-2.5 text-right">{t("التحقق", "Validation")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr
                       key={r.rowId}
-                      className={`border-b border-gray-50 hover:bg-gray-50/60 transition-colors ${!r.selected ? "opacity-40" : ""}`}
+                      className={`border-b border-gray-50 hover:bg-gray-50/60 transition-colors ${r.errors.length ? "bg-red-50/70" : !r.selected ? "opacity-60" : ""}`}
                     >
                       <td className="px-3 py-2.5 text-center">
                         <input
                           type="checkbox"
                           aria-label={t(`تحديد الأصل ${r.name || "بلا اسم"} (صف ${r.rowId}) للاستيراد`, `Select asset ${r.name || "unnamed"} (row ${r.rowId}) for import`)}
                           checked={r.selected}
+                          disabled={r.errors.length > 0}
                           onChange={(e) =>
                             setRows((p) =>
                               p.map((x) =>
@@ -492,56 +402,12 @@ function ExcelImportModal({
                           {r.cat}
                         </Badge>
                       </td>
-                      <td className="px-3 py-2.5">
-                        {r.branchEditing ? (
-                          <select
-                            value={r.branch}
-                            onChange={(e) =>
-                              setRows((p) =>
-                                p.map((x) =>
-                                  x.rowId === r.rowId
-                                    ? {
-                                        ...x,
-                                        branch: e.target.value,
-                                        branchEditing: false,
-                                      }
-                                    : x,
-                                ),
-                              )
-                            }
-                            autoFocus
-                            className="text-xs border border-emerald-300 rounded-lg px-2 py-1 w-full"
-                          >
-                            {ALL_BRANCHES.map((b) => (
-                              <option key={b}>{b}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <button
-                            onClick={() =>
-                              setRows((p) =>
-                                p.map((x) =>
-                                  x.rowId === r.rowId
-                                    ? { ...x, branchEditing: true }
-                                    : x,
-                                ),
-                              )
-                            }
-                            className="text-xs text-emerald-700 font-semibold hover:underline flex items-center gap-1 group"
-                          >
-                            {r.branch}
-                            <Edit2
-                              size={10}
-                              className="opacity-0 group-hover:opacity-100"
-                            />
-                          </button>
-                        )}
-                      </td>
+                      <td className="px-3 py-2.5 text-xs text-emerald-800" title={r.branchId}>{r.branch}</td>
                       <td className="px-3 py-2.5 text-center font-mono text-xs text-gray-500">
                         {r.invNum}
                       </td>
                       <td className="px-3 py-2.5 text-center font-mono font-bold text-gray-800">
-                        {fmtAmt(r.cost)}
+                        {r.cost === null ? "—" : fmtAmt(r.cost)}
                       </td>
                       <td className="px-3 py-2.5 text-center text-gray-600">
                         {r.usefulLife}
@@ -549,6 +415,7 @@ function ExcelImportModal({
                       <td className="px-3 py-2.5 text-center text-xs text-orange-700 font-semibold">
                         {r.custodian}
                       </td>
+                      <td className="px-3 py-2.5 text-xs text-red-700">{r.errors.map((error, index) => <p key={`${error.messageAr ?? error.message}-${index}`}>{lang === "ar" ? error.messageAr ?? error.message : error.message ?? error.messageAr}</p>)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -558,10 +425,10 @@ function ExcelImportModal({
                       colSpan={5}
                       className="px-3 py-3 text-xs font-bold text-gray-600 text-right"
                     >
-                      إجمالي الأصول المحددة ({selectedRows.length})
+                      {t(`إجمالي الأصول المحددة (${selectedRows.length})`, `Total selected assets (${selectedRows.length})`)}
                     </td>
                     <td className="px-3 py-3 text-center font-mono font-bold text-emerald-700">
-                      {fmtAmt(selectedRows.reduce((s, r) => s + r.cost, 0))}
+                      {fmtAmt(selectedRows.reduce((s, r) => s + (r.cost ?? 0), 0))}
                     </td>
                     <td colSpan={2} />
                   </tr>
@@ -572,8 +439,7 @@ function ExcelImportModal({
             {/* Branch summary + action */}
             <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/40 flex-shrink-0">
               <p className="text-xs font-bold text-gray-700 mb-2 flex items-center gap-1.5">
-                <Smartphone size={12} className="text-emerald-600" /> سيُرسَل
-                إشعار مستقل على الموبايل لكل فرع:
+                <Smartphone size={12} className="text-emerald-600" /> {t("سيُرسَل إشعار مستقل على الموبايل لكل فرع:", "An independent mobile notification will be sent to each branch:")}
               </p>
               <div className="flex flex-wrap gap-2 mb-4">
                 {Object.entries(branchGroups).map(([branch, brRows]) => (
@@ -582,13 +448,13 @@ function ExcelImportModal({
                     className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs"
                   >
                     <span className="font-semibold text-emerald-800">
-                      {branch}
+                      {brRows[0]?.branch || branch}
                     </span>
                     <Badge className="bg-emerald-200 text-emerald-800 text-[9px]">
-                      {brRows.length} أصل
+                      {t(`${brRows.length} أصل`, `${brRows.length} assets`)}
                     </Badge>
                     <span className="text-emerald-600 font-mono">
-                      {fmtAmt(brRows.reduce((s, r) => s + r.cost, 0))}
+                      {fmtAmt(brRows.reduce((s, r) => s + (r.cost ?? 0), 0))}
                     </span>
                   </div>
                 ))}
@@ -598,11 +464,12 @@ function ExcelImportModal({
                 <Btn
                   variant="primary"
                   onClick={confirmImport}
-                  disabled={selectedRows.length === 0}
+                  disabled={selectedRows.length === 0 || !batchId || importMut.isPending}
                 >
-                  <Send size={13} /> تأكيد الاستيراد وإرسال الإشعارات (
-                  {selectedRows.length} أصل · {Object.keys(branchGroups).length}{" "}
-                  فروع)
+                  <Send size={13} /> {t(
+                    `تأكيد الاستيراد وإرسال الإشعارات (${selectedRows.length} أصل · ${Object.keys(branchGroups).length} فروع)`,
+                    `Confirm Import & Notify (${selectedRows.length} assets · ${Object.keys(branchGroups).length} branches)`,
+                  )}
                 </Btn>
               </div>
             </div>
@@ -617,46 +484,43 @@ function ExcelImportModal({
             </div>
             <div>
               <h3 className="font-bold text-gray-900 text-xl">
-                تم الاستيراد والإرسال بنجاح!
+                {t("تم تثبيت نتيجة الاستيراد من الخادم", "Server import result confirmed")}
               </h3>
               <p className="text-gray-500 text-sm mt-1">
-                تم إضافة {selectedRows.length} أصل وإرسال إشعار لكل فرع على
-                الموبايل
+                {t(
+                  `أنشأ الخادم ${result?.createdRows ?? 0} أصلًا من أصل ${result?.parsedRows ?? rows.length} صف.`,
+                  `Server created ${result?.createdRows ?? 0} assets out of ${result?.parsedRows ?? rows.length} rows.`,
+                )}
               </p>
             </div>
             <div className="w-full max-w-lg space-y-2">
-              {Object.entries(branchGroups).map(([branch, brRows]) => (
+              {(result?.createdAssets ?? []).map((asset) => (
                 <div
-                  key={branch}
+                  key={asset.id}
                   className="flex items-center justify-between bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-3"
                 >
                   <div className="flex items-center gap-2">
-                    <Smartphone size={14} className="text-emerald-600" />
-                    <span className="font-semibold text-emerald-900 text-sm">
-                      {branch}
-                    </span>
+                    <CheckCircle2 size={14} className="text-emerald-600" />
+                    <span className="font-semibold text-emerald-900 text-sm">{asset.publicId} · {asset.name}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge className="bg-emerald-200 text-emerald-800 text-[10px]">
-                      {brRows.length} أصل
-                    </Badge>
                     <span className="font-mono text-emerald-700 font-bold text-sm">
-                      {fmtAmt(brRows.reduce((s, r) => s + r.cost, 0))} ر.س
+                      {fmtAmt(asset.costHalalas / 100)} {t("ر.س", "SAR")}
                     </span>
-                    <Badge className="bg-blue-50 text-blue-700 border border-blue-100 text-[10px]">
-                      📱 إشعار أُرسل
-                    </Badge>
+                    <Badge className="bg-blue-50 text-blue-700 border border-blue-100 text-[10px]">{asset.status}</Badge>
                   </div>
                 </div>
               ))}
             </div>
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 w-full max-w-lg">
               <p className="text-xs text-amber-800 font-semibold flex items-center gap-1.5">
-                <Bell size={12} /> انتظر تأكيد مديري الفروع
+                <Bell size={12} /> {t("انتظر تأكيد مديري الفروع", "Await branch managers' confirmation")}
               </p>
               <p className="text-xs text-amber-600 mt-1">
-                سيظهر كل أصل في سجلك بحالة "ينتظر تأكيد الفرع" حتى يقوم مدير
-                الفرع بالتأكيد عبر تطبيق الموبايل.
+                {t(
+                  "نتائج هذه القائمة من قاعدة البيانات؛ تظهر الأصول بحالة انتظار تأكيد الفرع وفق FR-06.",
+                  "Results are live from the database; assets appear as pending branch confirmation per FR-06.",
+                )}
               </p>
             </div>
             <Btn variant="primary" onClick={onClose}>
@@ -672,14 +536,35 @@ function ExcelImportModal({
 
 export function AccAssets({ navigate }: PageProps) {
   const { t, lang, dir } = useLang();
-  const { data: apiAssetsPage } = usePlatformAssets();
-  usePlatformAssetDrafts();
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterStatus, setFilterStatus] = useState<"الكل" | string>("الكل");
+  const [filterCat, setFilterCat] = useState<"الكل" | string>("الكل");
+  const [filterBranchId, setFilterBranchId] = useState("الكل");
+  const [filterBrandId, setFilterBrandId] = useState("الكل");
+  const [filterYear, setFilterYear] = useState("الكل");
+  const { data: apiAssetsPage } = usePlatformAssets(
+    buildPlatformAssetsQueryParams({
+      page,
+      pageSize,
+      search: searchQuery,
+      status: filterStatus,
+      category: filterCat,
+      branchId: filterBranchId,
+      brandId: filterBrandId,
+      year: filterYear,
+    }),
+  );
+  const { data: platformDrafts = [] } = usePlatformAssetDrafts();
   const exportAssetsMut = useExportAssets();
   const uploadTemplateMut = useAdminUploadTemplate();
   const createAssetMut = useCreatePlatformAsset();
   const confirmAssetMut = useConfirmPlatformAsset();
   const patchAssetMut = usePatchAsset();
-  const { drafts, discardDraft, confirmDraft } = useContext(AssetDraftContext);
+  const transferCustodyMut = useTransferPlatformAssetCustody();
+  const confirmDraft = useConfirmPlatformAssetDraft();
+  const discardDraft = useDeletePlatformAssetDraft();
   type AssetStatus =
     | "pending_branch"
     | "pending_accountant"
@@ -692,13 +577,18 @@ export function AccAssets({ navigate }: PageProps) {
     to: string;
     note: string;
     by: string;
+    actorName?: string | null;
   }
   interface AssetEntry {
     id: string;
+    serverId: string;
     name: string;
     cat: AssetCat;
+    branchId: string | null;
     branch: string;
     cost: number;
+    costFormatted: string;
+    originalValueDocumented: boolean;
     book: number;
     usefulLife: number;
     case_: "branch_upload" | "acc_register";
@@ -707,6 +597,7 @@ export function AccAssets({ navigate }: PageProps) {
     submittedBy: string;
     date: string;
     custodian: string;
+    custodianId: string | null;
     history: TransferLog[];
     // Server-provided display strings — prefer these over the local maps so live
     // statuses (active/maintenance/retired) and categories (kitchen/…) render right.
@@ -770,24 +661,45 @@ export function AccAssets({ navigate }: PageProps) {
             : a?.book != null
               ? num(a.book)
               : cost;
+        const serverId = String(a?.id ?? a?.publicId ?? `FA-${i + 1}`);
+        const rawStatus = typeof a?.status === "string" ? a.status : "unknown";
+        const orig = resolveAssetOriginalValueDisplay({
+          originalValueDocumented: a?.originalValueDocumented,
+          originalValueHalalas: a?.originalValueHalalas,
+          costHalalas: a?.costHalalas,
+          cost: a?.cost,
+        });
+        const branch = resolveAssetBranchIdentity(a ?? {});
         return {
           id: a?.publicId ?? a?.id ?? `FA-${i + 1}`,
+          serverId,
           name: a?.name ?? "—",
           cat: CAT_MAP[String(a?.cat ?? a?.category ?? "")] ?? "أخرى",
-          branch: a?.branch ?? a?.branchName ?? a?.branchId ?? "—",
+          branchId: branch.branchId,
+          branch: branch.branch,
           cost,
+          costFormatted: orig.formatted,
+          originalValueDocumented: orig.documented,
           book,
           usefulLife: num(a?.usefulLife ?? a?.usefulLifeMonths) || 60,
           case_:
-            a?.case_ === "branch_upload" ? "branch_upload" : "acc_register",
-          status: STATUSES.includes(a?.status)
-            ? a.status
-            : "pending_accountant",
+            (a?.caseType ?? a?.case_) === "branch_upload"
+              ? "branch_upload"
+              : "acc_register",
+          status: rawStatus as AssetStatus,
           invNum: a?.invNum ?? "—",
           submittedBy: a?.submittedBy ?? "—",
           date: a?.purchaseDate ?? a?.date ?? a?.createdAt ?? "—",
           custodian: a?.custodian ?? "قيد التعيين",
-          history: Array.isArray(a?.history) ? a.history : [],
+          custodianId: a?.custodianId ?? null,
+          history: Array.isArray(a?.history)
+            ? a.history.map((item: any) => ({
+                ...item,
+                from: item.from ?? "—",
+                to: item.to ?? "—",
+                by: item.by ?? "—",
+              }))
+            : [],
           statusLabelAr: a?.statusLabelAr ?? undefined,
           categoryLabelAr: a?.categoryLabelAr ?? undefined,
           purchaseDate: a?.purchaseDate ?? undefined,
@@ -797,17 +709,21 @@ export function AccAssets({ navigate }: PageProps) {
   }, [apiAssetsList]);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [filterStatus, setFilterStatus] = useState<"الكل" | AssetStatus>(
-    "الكل",
-  );
-  const [filterCat, setFilterCat] = useState<"الكل" | AssetCat>("الكل");
-  const [filterYear, setFilterYear] = useState("الكل");
   const [viewMode, setViewMode] = useState<"list" | "branch_report">("list");
   const [filterBranch, setFilterBranch] = useState("الكل");
   const [assetAttach, setAssetAttach] = useState<{
     assetId: string;
     name: string;
   } | null>(null);
+  const {
+    data: assetAttachments = [],
+    isLoading: attachmentsLoading,
+  } = usePlatformAssetAttachments(assetAttach?.assetId);
+  const openAuthorizedAttachment = async (downloadUrl: string) => {
+    const res = await api.get(downloadUrl, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
   const [showAddModal, setShowAddModal] = useState(false);
   const [showTransfer, setShowTransfer] = useState<string | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -824,64 +740,53 @@ export function AccAssets({ navigate }: PageProps) {
     notes: "",
   });
   const [addSent, setAddSent] = useState(false);
-  const [transferForm, setTransferForm] = useState({ to: "", note: "" });
+  const [transferForm, setTransferForm] = useState({ employeeId: "", note: "" });
+  const [transferRequestKey, setTransferRequestKey] = useState("");
+  const transferAsset = assets.find((a) => a.serverId === showTransfer || a.id === showTransfer);
+  const { data: transferEmployees = [] } = usePlatformAssetCustodyEmployees(transferAsset?.branchId ?? undefined);
 
   const [reviewingDraft, setReviewingDraft] = useState<string | null>(null);
 
   const confirmAsset = (id: string) => {
-    // Optimistic flip + real POST /accountant/assets/{id}/confirm; the server
-    // truth wins on the invalidation-triggered refetch.
-    setAssets((p) =>
-      p.map((a) =>
-        a.id === id ? { ...a, status: "confirmed" as AssetStatus } : a,
-      ),
-    );
+    // Do NOT optimistically mark confirmed before server confirmation succeeds;
+    // invalidation on success updates the register from server truth.
     confirmAssetMut.mutate(id);
   };
 
-  const confirmDraftToAssets = (draftId: string) => {
-    const draft = drafts.find((d) => d.draftId === draftId);
-    if (!draft) return;
-    const costPerUnit = Math.round(draft.amount / Math.max(draft.qty, 1));
-    const newEntries: AssetEntry[] = draft.targetBranches.flatMap((br, bi) =>
-      Array.from({ length: draft.qty }, (_, qi) => ({
-        id: `FA-${String(assets.length + 1 + bi * draft.qty + qi).padStart(3, "0")}`,
-        name:
-          draft.qty > 1 ? `${draft.assetName} (${qi + 1})` : draft.assetName,
-        cat: draft.cat as AssetCat,
-        branch: br,
-        cost: costPerUnit,
-        book: costPerUnit,
-        usefulLife: draft.usefulLife,
-        case_: "acc_register" as const,
-        status: "pending_branch" as AssetStatus,
-        invNum: draft.invNum,
-        submittedBy: "المحاسب — تحويل من مصروف",
-        date: "اليوم",
-        custodian: draft.custodian,
-        history: [
-          {
-            date: "اليوم",
-            from: "—",
-            to: draft.custodian,
-            note: `تحويل من فاتورة مصروف ${draft.invNum} (${draft.vendor}) — مصدر: ${draft.expenseBranch}`,
-            by: "المحاسب",
-          },
-        ],
-      })),
+  const apiBranches: Array<{ id: string; name: string; brandId?: string | null }> = Array.isArray(
+    (apiAssetsPage as any)?.meta?.branches,
+  )
+    ? (apiAssetsPage as any).meta.branches
+    : [];
+  const resolveBranchId = (branchSelection: string) => {
+    const selectedById = apiBranches.find((branch) => branch.id === branchSelection);
+    if (selectedById) return selectedById.id;
+    const nameMatches = apiBranches.filter(
+      (branch) => branch.name === branchSelection,
     );
-    setAssets((p) => [...p, ...newEntries]);
-    confirmDraft(draftId);
-    setReviewingDraft(null);
+    return nameMatches.length === 1 ? nameMatches[0].id : null;
   };
+
+
+  const apiBrands: Array<{ id: string; name: string }> = Array.isArray(
+    (apiAssetsPage as any)?.meta?.brands,
+  )
+    ? (apiAssetsPage as any).meta.brands
+    : [];
+  const scopedApiBranches =
+    filterBrandId === "الكل"
+      ? apiBranches
+      : apiBranches.filter((b) => !b.brandId || b.brandId === filterBrandId);
+  const apiBranchReport: BranchReportSummaryRow[] | null = Array.isArray(
+    (apiAssetsPage as any)?.meta?.branchReport,
+  )
+    ? (apiAssetsPage as any).meta.branchReport
+    : null;
 
   const submitNewAsset = () => {
     if (!newAsset.name.trim() || !newAsset.branch.trim()) return;
-    const branchId = Array.isArray(apiAssetsList)
-      ? apiAssetsList.find(
-          (a: any) => (a?.branchName ?? a?.branch) === newAsset.branch,
-        )?.branchId
-      : undefined;
+    const branchId = resolveBranchId(newAsset.branch);
+    if (!branchId) return;
     const CAT_KEY: Record<string, string> = {
       معدات: "kitchen",
       تقنية: "tech",
@@ -902,34 +807,6 @@ export function AccAssets({ navigate }: PageProps) {
       },
       {
         onSuccess: () => {
-          const id = `FA-${String(assets.length + 1).padStart(3, "0")}`;
-          setAssets((p) => [
-            ...p,
-            {
-              id,
-              name: newAsset.name,
-              cat: newAsset.cat,
-              branch: newAsset.branch,
-              cost: parseFloat(newAsset.cost) || 0,
-              book: parseFloat(newAsset.cost) || 0,
-              usefulLife: parseInt(newAsset.usefulLife) || 60,
-              case_: "acc_register",
-              status: "pending_branch",
-              invNum: newAsset.invNum || `INV-${id}`,
-              submittedBy: "المحاسب",
-              date: "اليوم",
-              custodian: newAsset.custodian || "قيد التعيين",
-              history: [
-                {
-                  date: "اليوم",
-                  from: "—",
-                  to: newAsset.custodian || "—",
-                  note: "تسجيل من المحاسب — أُرسل إشعار للفرع",
-                  by: "المحاسب",
-                },
-              ],
-            },
-          ]);
           setAddSent(true);
           setTimeout(() => {
             setShowAddModal(false);
@@ -944,34 +821,33 @@ export function AccAssets({ navigate }: PageProps) {
               custodian: "",
               notes: "",
             });
-          }, 1200);
+          }, 800);
         },
       },
     );
   };
+  const openTransfer = (id: string) => {
+    setTransferForm({ employeeId: "", note: "" });
+    setTransferRequestKey(crypto.randomUUID());
+    setShowTransfer(id);
+  };
   const submitTransfer = (id: string) => {
-    patchAssetMut.mutate({
-      id,
-      patch: {
-        custodian: transferForm.to,
-        note: transferForm.note || "نقل عهدة",
+    const asset = assets.find((a) => a.serverId === id || a.id === id);
+    if (!asset || !transferForm.employeeId || !transferRequestKey) return;
+    transferCustodyMut.mutate(
+      {
+        assetId: asset.serverId,
+        fromEmployeeId: asset.custodianId,
+        employeeId: transferForm.employeeId,
+        reason: transferForm.note.trim() || "نقل عهدة",
+        requestKey: transferRequestKey,
       },
-    });
-    setAssets((p) =>
-      p.map((a) => {
-        if (a.id !== id) return a;
-        const t: TransferLog = {
-          date: "اليوم",
-          from: a.custodian,
-          to: transferForm.to,
-          note: transferForm.note || "نقل عهدة",
-          by: "المحاسب",
-        };
-        return { ...a, custodian: transferForm.to, history: [...a.history, t] };
-      }),
+      { onSuccess: () => {
+          setShowTransfer(null);
+          setTransferForm({ employeeId: "", note: "" });
+          setTransferRequestKey("");
+        } },
     );
-    setShowTransfer(null);
-    setTransferForm({ to: "", note: "" });
   };
 
   const pendingAccountant = assets.filter(
@@ -979,50 +855,65 @@ export function AccAssets({ navigate }: PageProps) {
   );
   const pendingBranch = assets.filter((a) => a.status === "pending_branch");
   const confirmed = assets.filter((a) => a.status === "confirmed");
-  const displayedAssets = assets.filter((a) => {
-    if (filterStatus !== "الكل" && a.status !== filterStatus) return false;
-    if (filterCat !== "الكل" && a.cat !== filterCat) return false;
-    if (filterYear !== "الكل") {
-      // Year from the real purchaseDate (YYYY-…) — not a hardcoded id list.
-      if ((a.purchaseDate ?? a.date ?? "").slice(0, 4) !== filterYear)
-        return false;
-    }
-    return true;
-  });
-  const ASSET_BRANCHES = [...new Set(assets.map((a) => a.branch))];
+  // Server performs status, category, brand, branch, year, and search filtering.
+  const displayedAssets = assets;
+  const ASSET_BRANCHES = groupAssetsByBranchId(assets);
+  const ASSET_BRANCH_IDS = ASSET_BRANCHES.map(
+    (group) => group.branchId ?? "__missing_branch_id__",
+  );
   const branchFiltered =
     filterBranch === "الكل"
       ? assets
-      : assets.filter((a) => a.branch === filterBranch);
-  const activeDrafts = drafts.filter((d) => d.status === "draft");
+      : selectAssetsByBranchId(
+          assets,
+          filterBranch === "__missing_branch_id__" ? null : filterBranch,
+        );
+  const activeDrafts = [...new Map(
+    platformDrafts.map((draft) => [draft.draftId, draft]),
+  ).values()].filter((draft) => draft.status === "draft");
+  const draftActionPending = confirmDraft.isPending || discardDraft.isPending;
 
-  const STATUS_ASSET: Record<AssetStatus, { label: string; cls: string }> = {
-    pending_branch: {
-      label: "ينتظر تأكيد الفرع",
-      cls: "bg-amber-50 text-amber-700 border border-amber-200",
-    },
-    pending_accountant: {
-      label: "ينتظر مراجعة المحاسب",
-      cls: "bg-blue-50 text-blue-700 border border-blue-200",
-    },
-    confirmed: {
-      label: "مؤكد — مكتمل",
-      cls: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    },
-    registered: {
-      label: "مسجل",
-      cls: "bg-purple-50 text-purple-700 border border-purple-200",
-    },
-  };
+  const apiMeta = (apiAssetsPage as any)?.meta ?? {};
+  const apiSummary = apiMeta?.summary ?? null;
+  const totalPages = typeof apiMeta?.totalPages === "number" ? apiMeta.totalPages : 1;
+  const totalCount = typeof apiMeta?.total === "number" ? apiMeta.total : assets.length;
+  const pendingAccountantCount = apiSummary?.pendingAccountant ?? pendingAccountant.length;
+  const pendingBranchCount = apiSummary?.pendingBranch ?? pendingBranch.length;
+  const confirmedCount = apiSummary?.confirmed ?? confirmed.length;
+  const bookValueTotalSar =
+    typeof apiSummary?.bookValueTotal === "number"
+      ? apiSummary.bookValueTotal / 100
+      : assets.reduce((s, a) => s + a.book, 0);
+  const reportBranchLabel = (branchId: string) =>
+    branchId === "الكل"
+      ? branchId
+      : (ASSET_BRANCHES.find(
+          (group) =>
+            (group.branchId ?? "__missing_branch_id__") === branchId,
+        )?.branchName ?? branchId);
+  const reportBranchCount = (branchId: string) =>
+    branchId === "الكل"
+      ? apiBranchReport
+        ? apiBranchReport.reduce((sum, row) => sum + row.count, 0)
+        : assets.length
+      : (findBranchReportSummaryById(
+          apiBranchReport,
+          branchId === "__missing_branch_id__" ? null : branchId,
+        )?.count ??
+        ASSET_BRANCHES.find(
+          (group) =>
+            (group.branchId ?? "__missing_branch_id__") === branchId,
+        )?.assets.length ??
+        0);
 
   return (
     <div className="space-y-5" dir={dir}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-gray-800">الأصول الثابتة</h2>
+          <h2 className="text-xl font-bold text-gray-800">{t("الأصول الثابتة", "Fixed Assets")}</h2>
           <p className="text-gray-400 text-sm mt-0.5">
-            تسجيل وتتبع الأصول — سجل العهدة والنقل التاريخي بين الموظفين
+            {t("تسجيل وتتبع الأصول — سجل العهدة والنقل التاريخي بين الموظفين", "Asset registration & tracking — custody ledger and employee transfer history")}
           </p>
         </div>
         <div className="flex flex-col gap-2 items-start sm:items-end flex-shrink-0 max-w-full">
@@ -1031,8 +922,8 @@ export function AccAssets({ navigate }: PageProps) {
             <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1 flex-nowrap min-w-max">
               {(
                 [
-                  ["list", "قائمة الأصول"],
-                  ["branch_report", "تقرير الفروع"],
+                  ["list", t("قائمة الأصول", "Assets List")],
+                  ["branch_report", t("تقرير الفروع", "Branch Report")],
                 ] as const
               ).map(([v, l]) => (
                 <button
@@ -1045,10 +936,10 @@ export function AccAssets({ navigate }: PageProps) {
               ))}
             </div>
             <button
-              onClick={() => exportAssetsMut.mutate({ format: "xlsx" })}
+              onClick={() => exportAssetsMut.mutate({ format: "xlsx", category: filterCat, branchId: filterBranchId, brandId: filterBrandId, status: filterStatus, year: filterYear, search: searchQuery })}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-50 text-gray-600 border border-gray-200 text-xs font-semibold hover:bg-gray-100 transition-all"
             >
-              <FileText size={11} /> تصدير Excel
+              <FileText size={11} /> {t("تصدير Excel", "Export Excel")}
             </button>
           </div>
           {/* Row 2: import + add */}
@@ -1057,13 +948,13 @@ export function AccAssets({ navigate }: PageProps) {
               onClick={() => setShowImportModal(true)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 transition-all shadow-sm"
             >
-              <Upload size={14} /> استيراد من Excel
+              <Upload size={14} /> {t("استيراد من Excel", "Import from Excel")}
             </button>
             <button
               onClick={() => setShowAddModal(true)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 transition-all shadow-sm"
             >
-              <Plus size={14} /> إضافة أصل جديد
+              <Plus size={14} /> {t("إضافة أصل جديد", "Add New Asset")}
             </button>
           </div>
         </div>
@@ -1071,39 +962,92 @@ export function AccAssets({ navigate }: PageProps) {
 
       {/* Brand filter bar for assets */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              بحث بالاسم أو المطعم
+              {t("بحث بالاسم أو المطعم", "Search by name or branch")}
             </label>
             <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2">
               <Search size={13} className="text-gray-400 flex-shrink-0" />
               <input
-                placeholder="اسم الأصل أو المطعم أو المسؤول..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={t("اسم الأصل أو الكود أو المسؤول...", "Asset name, code or custodian...")}
                 className="flex-1 text-sm outline-none"
               />
             </div>
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              العلامة التجارية
+              {t("العلامة التجارية", "Brand")}
             </label>
-            <select className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
-              {["الكل"].map((b) => (
-                <option key={b}>{b}</option>
+            <select
+              value={filterBrandId}
+              onChange={(e) => {
+                const nextBrand = e.target.value;
+                setFilterBrandId(nextBrand);
+                if (
+                  nextBrand !== "الكل" &&
+                  filterBranchId !== "الكل" &&
+                  !apiBranches.some(
+                    (b) => b.id === filterBranchId && b.brandId === nextBrand,
+                  )
+                ) {
+                  setFilterBranchId("الكل");
+                }
+                setPage(1);
+              }}
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
+            >
+              <option value="الكل">{t("الكل", "All")}</option>
+              {apiBrands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                </option>
               ))}
             </select>
           </div>
           <div>
             <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-              الفئة
+              {t("الفرع", "Branch")}
             </label>
-            <select className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
-              {["الكل", "معدات", "أجهزة", "مركبات", "أثاث", "تجهيزات"].map(
-                (c) => (
-                  <option key={c}>{c}</option>
-                ),
-              )}
+            <select
+              value={filterBranchId}
+              onChange={(e) => {
+                setFilterBranchId(e.target.value);
+                setPage(1);
+              }}
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
+            >
+              <option value="الكل">{t("الكل", "All")}</option>
+              {scopedApiBranches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-gray-500 block mb-1">
+              {t("الفئة", "Category")}
+            </label>
+            <select
+              value={filterCat}
+              onChange={(e) => {
+                setFilterCat(e.target.value);
+                setPage(1);
+              }}
+              className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
+            >
+              <option value="الكل">{t("الكل", "All")}</option>
+              {ASSET_CATEGORY_OPTIONS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.icon} {t(c.labelAr, (c as any).labelEn ?? c.value)}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -1133,29 +1077,28 @@ export function AccAssets({ navigate }: PageProps) {
               onClick={() => navigate("acc-expenses")}
               className="text-xs text-purple-600 hover:text-purple-800 flex items-center gap-1 border border-purple-200 px-3 py-1.5 rounded-lg hover:bg-purple-100 transition-all"
             >
-              <Wallet size={12} /> العودة للمصروفات
+              <Wallet size={12} /> {t("العودة للمصروفات", "Return to Expenses")}
             </button>
           </div>
 
           <div className="divide-y divide-purple-100">
             {activeDrafts.map((draft) => {
               const isReviewing = reviewingDraft === draft.draftId;
-              const CAT_ICON_D: Record<AssetCatType, string> = {
-                معدات: "🔧",
-                تقنية: "💻",
-                أثاث: "🪑",
-                مركبات: "🚗",
-                أخرى: "📦",
-              };
+              const category = lang === "ar"
+                ? draft.categoryLabelAr ?? ASSET_CAT_KEY_TO_LABEL[draft.category] ?? draft.category
+                : draft.category;
+              const amount = fmtAmt(draft.amountHalalas / 100, lang);
+              const branchName = (id: string) => apiBranches.find((branch) => branch.id === id)?.name ?? id;
               return (
                 <div
                   key={draft.draftId}
+                  data-testid={`asset-draft-${draft.draftId}`}
                   className={`px-5 py-4 ${isReviewing ? "bg-white" : "hover:bg-purple-50/60"} transition-all`}
                 >
                   {/* Draft row header */}
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0 text-xl">
-                      {CAT_ICON_D[draft.cat]}
+                      <Clipboard size={18} aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1163,7 +1106,7 @@ export function AccAssets({ navigate }: PageProps) {
                           {draft.assetName}
                         </span>
                         <span className="bg-purple-100 text-purple-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                          {draft.cat}
+                          {category}
                         </span>
                         <span className="bg-amber-100 text-amber-700 text-[10px] font-semibold px-2 py-0.5 rounded-full">
                           مسودة
@@ -1171,20 +1114,20 @@ export function AccAssets({ navigate }: PageProps) {
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 flex-wrap">
                         <span className="flex items-center gap-1">
-                          <Wallet size={10} /> من: {draft.invNum} ·{" "}
-                          {draft.vendor}
+                          <Wallet size={10} /> من: {draft.invNum ?? "—"} ·{" "}
+                          {draft.vendor ?? "—"}
                         </span>
                         <span>·</span>
                         <span className="font-mono font-bold text-purple-700">
-                          {fmtAmt(draft.amount)} ر.س
+                          {amount} ر.س
                         </span>
                         <span>·</span>
                         <span>
                           {draft.targetBranches.length} فرع · {draft.qty} وحدة ·{" "}
-                          {draft.usefulLife} شهر
+                          {draft.usefulLifeMonths} شهر
                         </span>
                         <span>·</span>
-                        <span>عهدة: {draft.custodian}</span>
+                        <span>عهدة: {draft.custodian ?? "—"}</span>
                       </div>
                       <div className="flex gap-1.5 mt-1.5 flex-wrap">
                         {draft.targetBranches.map((b) => (
@@ -1192,7 +1135,7 @@ export function AccAssets({ navigate }: PageProps) {
                             key={b}
                             className="text-[10px] px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-full font-semibold"
                           >
-                            {b}
+                            {branchName(b)}
                           </span>
                         ))}
                       </div>
@@ -1204,10 +1147,12 @@ export function AccAssets({ navigate }: PageProps) {
                         }
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${isReviewing ? "bg-purple-100 border-purple-300 text-purple-700" : "bg-white border-gray-200 text-gray-600 hover:border-purple-300"}`}
                       >
-                        <Eye size={11} /> {isReviewing ? "إخفاء" : "مراجعة"}
+                        <Eye size={11} /> {isReviewing ? t("إخفاء", "Hide") : t("مراجعة", "Review")}
                       </button>
                       <button
-                        onClick={() => discardDraft(draft.draftId)}
+                        aria-label={t("تجاهل المسودة", "Discard draft")}
+                        disabled={draftActionPending}
+                        onClick={() => discardDraft.mutate(draft.draftId)}
                         className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-red-100 text-red-500 hover:bg-red-50 transition-all"
                       >
                         <X size={11} />
@@ -1232,19 +1177,19 @@ export function AccAssets({ navigate }: PageProps) {
                             <div className="flex justify-between">
                               <span className="text-gray-500">الفاتورة:</span>{" "}
                               <span className="font-mono font-bold text-purple-700">
-                                {draft.invNum}
+                                {draft.invNum ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">المورد:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.vendor}
+                                {draft.vendor ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">المبلغ:</span>{" "}
                               <span className="font-mono font-bold text-gray-800">
-                                {fmtAmt(draft.amount)} ر.س
+                                {amount} ر.س
                               </span>
                             </div>
                             <div className="flex justify-between">
@@ -1252,15 +1197,16 @@ export function AccAssets({ navigate }: PageProps) {
                                 الفرع المصدر:
                               </span>{" "}
                               <span className="font-semibold text-gray-800 text-[10px]">
-                                {draft.expenseBranch}
+                                {draft.expenseBranch ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">التاريخ:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.expenseDate}
+                                {draft.expenseDate?.slice(0, 10) ?? "—"}
                               </span>
                             </div>
+                            {draft.desc && <p className="text-gray-600">{draft.desc}</p>}
                           </div>
                         </div>
                         <div className="bg-white rounded-lg border border-gray-100 p-3">
@@ -1277,7 +1223,7 @@ export function AccAssets({ navigate }: PageProps) {
                             <div className="flex justify-between">
                               <span className="text-gray-500">الفئة:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {CAT_ICON_D[draft.cat]} {draft.cat}
+                                {category}
                               </span>
                             </div>
                             <div className="flex justify-between">
@@ -1289,28 +1235,15 @@ export function AccAssets({ navigate }: PageProps) {
                               </span>
                             </div>
                             <div className="flex justify-between">
-                              <span className="text-gray-500">
-                                تكلفة الوحدة:
-                              </span>{" "}
-                              <span className="font-mono font-bold text-purple-700">
-                                {fmtAmt(
-                                  Math.round(
-                                    draft.amount / Math.max(draft.qty, 1),
-                                  ),
-                                )}{" "}
-                                ر.س
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
                               <span className="text-gray-500">المسؤول:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.custodian}
+                                {draft.custodian ?? "—"}
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">العمر:</span>{" "}
                               <span className="font-semibold text-gray-800">
-                                {draft.usefulLife} شهر
+                                {draft.usefulLifeMonths} شهر
                               </span>
                             </div>
                           </div>
@@ -1329,7 +1262,7 @@ export function AccAssets({ navigate }: PageProps) {
                               key={b}
                               className="text-[11px] px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full font-semibold"
                             >
-                              {b}
+                              {branchName(b)}
                             </span>
                           ))}
                         </div>
@@ -1348,7 +1281,11 @@ export function AccAssets({ navigate }: PageProps) {
 
                       <div className="flex gap-2">
                         <button
-                          onClick={() => confirmDraftToAssets(draft.draftId)}
+                          aria-label={t("تأكيد الإضافة", "Confirm draft")}
+                          disabled={draftActionPending}
+                          onClick={() => confirmDraft.mutate(draft.draftId, {
+                            onSuccess: () => setReviewingDraft(null),
+                          })}
                           className="flex items-center gap-2 px-4 py-2 bg-gradient-to-l from-emerald-600 to-emerald-500 text-white rounded-xl text-sm font-bold hover:from-emerald-700 hover:to-emerald-600 transition-all shadow-sm"
                         >
                           <CheckCircle2 size={14} /> تأكيد الإضافة —{" "}
@@ -1373,30 +1310,30 @@ export function AccAssets({ navigate }: PageProps) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard
-          label="بانتظار مراجعتي"
-          value={String(pendingAccountant.length)}
-          sub="رُفعت من الفروع"
+          label={t("بانتظار مراجعتي", "Awaiting My Review")}
+          value={String(pendingAccountantCount)}
+          sub={t("رُفعت من الفروع", "Uploaded from branches")}
           icon={<Clock size={18} className="text-blue-600" />}
           accent="blue"
         />
         <KpiCard
-          label="بانتظار تأكيد الفرع"
-          value={String(pendingBranch.length)}
-          sub="سجّلها المحاسب"
+          label={t("بانتظار تأكيد الفرع", "Awaiting Branch Receipt")}
+          value={String(pendingBranchCount)}
+          sub={t("سجّلها المحاسب", "Registered by accountant")}
           icon={<Smartphone size={18} className="text-amber-600" />}
           accent="amber"
         />
         <KpiCard
-          label="مؤكد ومسجّل"
-          value={String(confirmed.length)}
-          sub="تمت الموافقة"
+          label={t("مؤكد ومسجّل", "Confirmed & Registered")}
+          value={String(confirmedCount)}
+          sub={t("تمت الموافقة", "Approved")}
           icon={<CheckCircle2 size={18} className="text-emerald-600" />}
           accent="emerald"
         />
         <KpiCard
-          label="القيمة الدفترية"
-          value={`${(assets.reduce((s, a) => s + a.book, 0) / 1000).toFixed(0)}K`}
-          sub="ر.س — كل الأصول"
+          label={t("القيمة الدفترية", "Book Value")}
+          value={`${(bookValueTotalSar / 1000).toFixed(0)}K`}
+          sub={t("ر.س — كل الأصول", "SAR — all assets")}
           icon={<Building2 size={18} className="text-purple-600" />}
           accent="purple"
         />
@@ -1411,19 +1348,17 @@ export function AccAssets({ navigate }: PageProps) {
               اختر الفرع
             </p>
             <div className="flex flex-wrap gap-2">
-              {["الكل", ...ASSET_BRANCHES].map((b) => (
+              {["الكل", ...ASSET_BRANCH_IDS].map((b) => (
                 <button
                   key={b}
                   onClick={() => setFilterBranch(b)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all border ${filterBranch === b ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-600 border-gray-200 hover:border-indigo-300"}`}
                 >
-                  {b}
+                  {reportBranchLabel(b)}
                   <span
                     className={`text-[9px] px-1.5 rounded-full font-bold ${filterBranch === b ? "bg-white text-indigo-700" : "bg-gray-100 text-gray-600"}`}
                   >
-                    {b === "الكل"
-                      ? assets.length
-                      : assets.filter((a) => a.branch === b).length}
+                    {reportBranchCount(b)}
                   </span>
                 </button>
               ))}
@@ -1431,15 +1366,41 @@ export function AccAssets({ navigate }: PageProps) {
           </div>
 
           {/* Branch groups */}
-          {(filterBranch === "الكل" ? ASSET_BRANCHES : [filterBranch]).map(
-            (br) => {
-              const brAssets = assets.filter((a) => a.branch === br);
+          {(filterBranch === "الكل"
+            ? ASSET_BRANCHES
+            : ASSET_BRANCHES.filter(
+                (group) =>
+                  (group.branchId ?? "__missing_branch_id__") === filterBranch,
+              )
+          ).map((branchGroup) => {
+              const br = branchGroup.branchName;
+              const brAssets = selectAssetsByBranchId(
+                assets,
+                branchGroup.branchId,
+              );
               if (!brAssets.length) return null;
-              const totalCost = brAssets.reduce((s, a) => s + a.cost, 0);
-              const totalBook = brAssets.reduce((s, a) => s + a.book, 0);
+              const reportRow = findBranchReportSummaryById(
+                apiBranchReport,
+                branchGroup.branchId,
+              );
+              const documentedAssets = brAssets.filter(
+                (a) => a.originalValueDocumented,
+              );
+              const totalCost = reportRow
+                ? reportRow.totalCostHalalas === null ? null : reportRow.totalCostHalalas / 100
+                : documentedAssets.length ? documentedAssets.reduce((s, a) => s + a.cost, 0) : null;
+              const undocumentedCount = reportRow
+                ? reportRow.undocumentedCount
+                : brAssets.filter((a) => !a.originalValueDocumented).length;
+              const totalBook = reportRow
+                ? reportRow.totalBookHalalas / 100
+                : brAssets.reduce((s, a) => s + a.book, 0);
+              const displayCount = reportRow
+                ? reportRow.count
+                : brAssets.length;
               return (
                 <div
-                  key={br}
+                  key={branchGroup.branchId ?? "missing-branch-id"}
                   className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden"
                 >
                   <div className="px-5 py-3.5 bg-gradient-to-l from-indigo-50 to-blue-50 border-b border-indigo-100 flex items-center justify-between">
@@ -1448,14 +1409,20 @@ export function AccAssets({ navigate }: PageProps) {
                         {br}
                       </h3>
                       <p className="text-[11px] text-indigo-600 mt-0.5">
-                        {brAssets.length} أصل · تكلفة إجمالية:{" "}
+                        {displayCount} أصل · {t("إجمالي القيمة الأصلية الموثقة", "documented original value total")}:{" "}
                         <span className="font-mono font-bold">
-                          {fmtAmt(totalCost)} ر.س
+                          {totalCost === null ? "—" : `${fmtAmt(totalCost)} ر.س`}
                         </span>{" "}
                         · دفترية:{" "}
                         <span className="font-mono font-bold">
                           {fmtAmt(totalBook)} ر.س
                         </span>
+                        {undocumentedCount > 0 && (
+                          <span className="text-amber-700">
+                            {" · "}{t("أصول بلا قيمة أصلية موثقة", "assets without documented original value")}: {undocumentedCount}
+                          </span>
+                        )}
+                        {!reportRow && ` (${t("معاينة الصفحة فقط", "displayed page preview only")})`}
                       </p>
                     </div>
                   </div>
@@ -1488,7 +1455,10 @@ export function AccAssets({ navigate }: PageProps) {
                     </thead>
                     <tbody className="divide-y divide-gray-50">
                       {brAssets.map((a) => {
-                        const cfg = STATUS_ASSET[a.status];
+                        const cfg = resolveAssetStatusBadge(
+                          a.status,
+                          a.statusLabelAr,
+                        );
                         return (
                           <tr key={a.id} className="hover:bg-gray-50/60">
                             <td className="px-4 py-3">
@@ -1511,8 +1481,10 @@ export function AccAssets({ navigate }: PageProps) {
                                 {a.categoryLabelAr ?? a.cat}
                               </Badge>
                             </td>
-                            <td className="px-4 py-3 text-center font-mono font-bold text-gray-800">
-                              {fmtAmt(a.cost)}
+                            <td
+                              className={`px-4 py-3 text-center font-mono font-bold ${a.originalValueDocumented ? "text-gray-800" : "text-amber-700 font-sans text-[11px]"}`}
+                            >
+                              {a.costFormatted}
                             </td>
                             <td className="px-4 py-3 text-center font-mono text-gray-600">
                               {fmtAmt(a.book)}
@@ -1575,7 +1547,7 @@ export function AccAssets({ navigate }: PageProps) {
                               <div className="flex-1 bg-white rounded-lg border border-indigo-100 px-3 py-2">
                                 <div className="flex items-center justify-between">
                                   <span className="font-bold text-gray-700">
-                                    {h.date} — {h.by}
+                                    {h.date} — {h.actorName || h.by}
                                   </span>
                                   {h.from !== "—" && (
                                     <span className="text-[10px] text-gray-400">
@@ -1592,7 +1564,7 @@ export function AccAssets({ navigate }: PageProps) {
                           ))}
                         </div>
                         <div className="mt-3 flex gap-2">
-                          <Btn size="sm" onClick={() => setShowTransfer(a.id)}>
+                          <Btn size="sm" onClick={() => openTransfer(a.serverId)}>
                             <ArrowLeftRight size={11} />{" "}
                             {t("نقل عهدة", "Transfer Custody")}
                           </Btn>
@@ -1610,7 +1582,7 @@ export function AccAssets({ navigate }: PageProps) {
       {viewMode === "list" && (
         <div className="space-y-4">
           {/* Workflow explanation */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div
               className="bg-blue-50/60 border border-blue-100 rounded-xl p-3"
               dir={dir}
@@ -1618,12 +1590,11 @@ export function AccAssets({ navigate }: PageProps) {
               <div className="flex items-center gap-2 mb-1">
                 <Smartphone size={14} className="text-blue-600 flex-shrink-0" />
                 <span className="text-xs font-bold text-blue-800">
-                  الحالة 1 — مدير الفرع يرفع عبر الموبايل
+                  {t("الحالة 1 — مدير الفرع يرفع عبر الموبايل", "Path 1 — Branch Manager uploads via mobile")}
                 </span>
               </div>
               <p className="text-[11px] text-blue-600">
-                يرفع مدير الفرع صورة الأصل والفاتورة → يستلمها المحاسب هنا →
-                يراجعها ويسجّلها
+                {t("يرفع مدير الفرع صورة الأصل والفاتورة → يستلمها المحاسب هنا → يراجعها ويسجّلها", "Branch Manager uploads asset & invoice photos → Accountant receives & confirms registration")}
               </p>
             </div>
             <div
@@ -1633,90 +1604,104 @@ export function AccAssets({ navigate }: PageProps) {
               <div className="flex items-center gap-2 mb-1">
                 <Clipboard size={14} className="text-amber-600 flex-shrink-0" />
                 <span className="text-xs font-bold text-amber-800">
-                  الحالة 2 — المحاسب يسجّل الفاتورة
+                  {t("الحالة 2 — المحاسب يسجّل الفاتورة", "Path 2 — Accountant registers invoice")}
                 </span>
               </div>
               <p className="text-[11px] text-amber-600">
-                المحاسب يسجّل الأصل → يُرسل إشعاراً لمدير الفرع → مدير الفرع
-                يؤكد الاستلام
+                {t("المحاسب يسجّل الأصل → يُرسل إشعاراً لمدير الفرع → مدير الفرع يؤكد الاستلام", "Accountant registers asset → Branch Manager is notified → Branch Manager confirms receipt")}
               </p>
             </div>
           </div>
 
           {/* Filters: Status + Category + Year */}
           <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
               <div>
                 <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-                  الحالة
+                  {t("الحالة", "Status")}
                 </label>
                 <select
                   value={filterStatus}
-                  onChange={(e) =>
-                    setFilterStatus(e.target.value as "الكل" | AssetStatus)
-                  }
+                  onChange={(e) => {
+                    setFilterStatus(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
                 >
-                  <option value="الكل">الكل — {assets.length} أصل</option>
+                  <option value="الكل">{t(`الكل — ${totalCount} أصل`, `All — ${totalCount} assets`)}</option>
                   <option value="pending_accountant">
-                    ينتظر مراجعة المحاسب ({pendingAccountant.length})
+                    {t(`ينتظر مراجعة المحاسب (${pendingAccountantCount})`, `Awaiting Accountant Review (${pendingAccountantCount})`)}
                   </option>
                   <option value="pending_branch">
-                    ينتظر تأكيد الفرع ({pendingBranch.length})
+                    {t(`ينتظر تأكيد الفرع (${pendingBranchCount})`, `Awaiting Branch Confirmation (${pendingBranchCount})`)}
                   </option>
                   <option value="confirmed">
-                    مؤكد — مكتمل ({confirmed.length})
+                    {t(`مؤكد — مكتمل (${confirmedCount})`, `Confirmed (${confirmedCount})`)}
                   </option>
+                  <option value="active">{t("نشط", "Active")}</option>
+                  <option value="maintenance">{t("صيانة", "Maintenance")}</option>
+                  <option value="retired">{t("مستبعد", "Retired")}</option>
                 </select>
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-                  تصنيف الأصل
+                  {t("تصنيف الأصل", "Asset Category")}
                 </label>
                 <select
                   value={filterCat}
-                  onChange={(e) =>
-                    setFilterCat(e.target.value as "الكل" | AssetCat)
-                  }
+                  onChange={(e) => {
+                    setFilterCat(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
                 >
                   <option value="الكل">{t("الكل", "All")}</option>
-                  {(
-                    ["معدات", "تقنية", "أثاث", "مركبات", "أخرى"] as AssetCat[]
-                  ).map((c) => (
-                    <option key={c} value={c}>
-                      {CAT_ICON[c]} {c}
+                  {ASSET_CATEGORY_OPTIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.icon} {t(c.labelAr, (c as any).labelEn ?? c.value)}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-gray-500 block mb-1">
-                  سنة الشراء
+                  {t("سنة الشراء", "Purchase Year")}
                 </label>
                 <select
                   value={filterYear}
-                  onChange={(e) => setFilterYear(e.target.value)}
+                  onChange={(e) => {
+                    setFilterYear(e.target.value);
+                    setPage(1);
+                  }}
                   className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2"
                 >
-                  {["الكل", "2025", "2024", "2023", "2022"].map((y) => (
-                    <option key={y}>{y}</option>
+                  {["الكل", "2026", "2025", "2024", "2023", "2022"].map((y) => (
+                    <option key={y} value={y}>
+                      {y === "الكل" ? t("الكل", "All") : y}
+                    </option>
                   ))}
                 </select>
               </div>
               <div className="flex items-end">
                 {(filterStatus !== "الكل" ||
                   filterCat !== "الكل" ||
-                  filterYear !== "الكل") && (
+                  filterYear !== "الكل" ||
+                  filterBrandId !== "الكل" ||
+                  filterBranchId !== "الكل" ||
+                  searchQuery !== "") && (
                   <button
                     onClick={() => {
                       setFilterStatus("الكل");
                       setFilterCat("الكل");
                       setFilterYear("الكل");
+                      setFilterBrandId("الكل");
+                      setFilterBranchId("الكل");
+                      setSearchQuery("");
+                      setPage(1);
                     }}
                     className="text-xs text-purple-600 hover:underline flex items-center gap-1 pb-2"
                   >
-                    <RotateCcw size={11} /> مسح الفلاتر
+                    <RotateCcw size={11} /> {t("مسح الفلاتر", "Clear filters")}
                   </button>
                 )}
               </div>
@@ -1727,15 +1712,15 @@ export function AccAssets({ navigate }: PageProps) {
           <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between">
               <h3 className="font-bold text-gray-900 text-sm">
-                سجل الأصول — اضغط لعرض التفاصيل والتاريخ
+                {t("سجل الأصول — اضغط لعرض التفاصيل والتاريخ", "Assets Register — click to view details & history")}
               </h3>
               <span className="text-xs text-gray-400">
-                {displayedAssets.length} أصل
+                {displayedAssets.length} {t("أصل", "assets")}
               </span>
             </div>
             {displayedAssets.map((a) => {
               const isExpanded = expandedId === a.id;
-              const cfg = STATUS_ASSET[a.status];
+              const cfg = resolveAssetStatusBadge(a.status, a.statusLabelAr);
               return (
                 <div
                   key={a.id}
@@ -1756,20 +1741,18 @@ export function AccAssets({ navigate }: PageProps) {
                           {a.name}
                         </span>
                         <Badge className="bg-gray-50 text-gray-600 border border-gray-200 text-[10px]">
-                          {a.categoryLabelAr ?? a.cat}
+                          {lang === "en" ? (a.cat === "معدات" ? "Equipment" : a.cat === "تقنية" ? "Tech" : a.cat === "أثاث" ? "Furniture" : a.cat === "مركبات" ? "Vehicles" : "Other") : (a.categoryLabelAr ?? a.cat)}
                         </Badge>
                         <Badge className={`${cfg.cls} text-[10px]`}>
-                          {a.statusLabelAr ?? cfg.label}
+                          {lang === "en" ? a.status : (a.statusLabelAr ?? cfg.label)}
                         </Badge>
                         {a.case_ === "branch_upload" ? (
                           <Badge className="bg-blue-50 text-blue-600 text-[10px]">
-                            <Smartphone size={9} className="ml-0.5" /> مُرفوع من
-                            الفرع
+                            <Smartphone size={9} className="ml-0.5" /> {t("مُرفوع من الفرع", "Branch Upload")}
                           </Badge>
                         ) : (
                           <Badge className="bg-amber-50 text-amber-600 text-[10px]">
-                            <Clipboard size={9} className="ml-0.5" /> سجّله
-                            المحاسب
+                            <Clipboard size={9} className="ml-0.5" /> {t("سجّله المحاسب", "Accountant Registered")}
                           </Badge>
                         )}
                       </div>
@@ -1778,7 +1761,7 @@ export function AccAssets({ navigate }: PageProps) {
                           {a.branch} · {a.date}
                         </p>
                         <span className="text-[10px] text-orange-700 font-semibold">
-                          عهدة: {a.custodian}
+                          {t("عهدة:", "Custodian:")} {a.custodian}
                         </span>
                         {a.history.length > 1 && (
                           <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded font-bold">
@@ -1789,7 +1772,7 @@ export function AccAssets({ navigate }: PageProps) {
                     </div>
                     <div className="text-left text-sm">
                       <p className="font-mono font-bold text-gray-800">
-                        {fmtAmt(a.cost)} ر.س
+                        {a.costFormatted}
                       </p>
                       <p className="text-xs text-gray-400 mt-0.5">
                         دفترية: {fmtAmt(a.book)} ر.س
@@ -1815,10 +1798,10 @@ export function AccAssets({ navigate }: PageProps) {
                         </div>
                         <div className="bg-white rounded-xl border border-gray-100 p-3">
                           <p className="text-[10px] font-semibold text-gray-400 mb-1">
-                            التكلفة
+                            التكلفة الأصلية
                           </p>
                           <p className="text-sm font-bold font-mono">
-                            {fmtAmt(a.cost)} ر.س
+                            {a.costFormatted}
                           </p>
                         </div>
                         <div className="bg-white rounded-xl border border-gray-100 p-3">
@@ -1841,7 +1824,7 @@ export function AccAssets({ navigate }: PageProps) {
 
                       <button
                         onClick={() =>
-                          setAssetAttach({ assetId: a.id, name: a.name })
+                          setAssetAttach({ assetId: a.serverId, name: a.name })
                         }
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-semibold border border-blue-200 transition-all"
                       >
@@ -1856,7 +1839,7 @@ export function AccAssets({ navigate }: PageProps) {
                             📋 سجل العهدة والنقل
                           </p>
                           <button
-                            onClick={() => setShowTransfer(a.id)}
+                            onClick={() => openTransfer(a.serverId)}
                             className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
                           >
                             <ArrowLeftRight size={11} /> نقل عهدة
@@ -1876,7 +1859,7 @@ export function AccAssets({ navigate }: PageProps) {
                               <div className="flex-1 bg-white rounded-lg border border-gray-100 px-3 py-2">
                                 <div className="flex items-center justify-between">
                                   <span className="font-bold text-gray-700">
-                                    {h.date} · {h.by}
+                                    {h.date} · {h.actorName || h.by}
                                   </span>
                                   {h.from !== "—" && (
                                     <span className="text-[10px] text-gray-400 font-mono">
@@ -1895,7 +1878,7 @@ export function AccAssets({ navigate }: PageProps) {
                       </div>
 
                       {/* Workflow state actions */}
-                      {a.status === "pending_accountant" && (
+                      {canConfirmAssetRegistration(a.status) && (
                         <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-start gap-3">
                           <Smartphone
                             size={16}
@@ -1913,7 +1896,7 @@ export function AccAssets({ navigate }: PageProps) {
                           <Btn
                             size="sm"
                             variant="success"
-                            onClick={() => confirmAsset(a.id)}
+                            onClick={() => confirmAsset(a.serverId)}
                           >
                             <CheckCircle2 size={12} /> تأكيد التسجيل
                           </Btn>
@@ -1956,6 +1939,29 @@ export function AccAssets({ navigate }: PageProps) {
               );
             })}
           </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between bg-white rounded-xl border border-gray-100 shadow-sm px-5 py-3">
+              <span className="text-xs text-gray-500">
+                صفحة {page} من {totalPages} ({totalCount} أصل)
+              </span>
+              <div className="flex items-center gap-2">
+                <Btn
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  السابق
+                </Btn>
+                <Btn
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  التالي
+                </Btn>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2051,8 +2057,10 @@ export function AccAssets({ navigate }: PageProps) {
                       <option value="">
                         {t("-- اختر الفرع --", "-- Select Branch --")}
                       </option>
-                      {ASSET_BRANCHES.map((b) => (
-                        <option key={b}>{b}</option>
+                      {apiBranches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -2177,7 +2185,7 @@ export function AccAssets({ navigate }: PageProps) {
               <div>
                 <h3 className="font-bold text-base">نقل عهدة الأصل</h3>
                 <p className="text-indigo-200 text-xs mt-0.5">
-                  {assets.find((a) => a.id === showTransfer)?.name}
+                  {assets.find((a) => a.serverId === showTransfer || a.id === showTransfer)?.name}
                 </p>
               </div>
               <button
@@ -2192,29 +2200,33 @@ export function AccAssets({ navigate }: PageProps) {
                 <div className="text-center flex-1">
                   <p className="text-[10px] text-gray-500 mb-0.5">الحالي</p>
                   <p className="font-bold text-gray-800 text-sm">
-                    {assets.find((a) => a.id === showTransfer)?.custodian}
+                    {assets.find((a) => a.serverId === showTransfer || a.id === showTransfer)?.custodian}
                   </p>
                 </div>
                 <ArrowLeftRight size={16} className="text-indigo-500" />
                 <div className="text-center flex-1">
                   <p className="text-[10px] text-gray-500 mb-0.5">الجديد</p>
                   <p className="font-bold text-indigo-700 text-sm">
-                    {transferForm.to || "—"}
+                    {transferEmployees.find((employee) => employee.id === transferForm.employeeId)?.name || "—"}
                   </p>
                 </div>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">
-                  اسم المسؤول الجديد *
+                  الموظف الجديد *
                 </label>
-                <input
-                  value={transferForm.to}
-                  onChange={(e) =>
-                    setTransferForm((p) => ({ ...p, to: e.target.value }))
-                  }
-                  placeholder="اسم الموظف أو مدير الفرع الجديد"
+                <select
+                  value={transferForm.employeeId}
+                  onChange={(e) => setTransferForm((p) => ({ ...p, employeeId: e.target.value }))}
                   className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:border-indigo-400 outline-none"
-                />
+                >
+                  <option value="">اختر موظفًا</option>
+                  {transferEmployees.filter((employee) => employee.status === "active" && employee.branchId === transferAsset?.branchId).map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.name} — {employee.empNumber || employee.id.slice(0, 8)}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-600 block mb-1">
@@ -2236,7 +2248,7 @@ export function AccAssets({ navigate }: PageProps) {
                 <Btn
                   variant="primary"
                   onClick={() => submitTransfer(showTransfer)}
-                  disabled={!transferForm.to}
+                  disabled={!transferForm.employeeId || transferCustodyMut.isPending}
                 >
                   <ArrowLeftRight size={13} />{" "}
                   {t("تأكيد النقل وتوثيقه", "Confirm & Document Transfer")}
@@ -2250,8 +2262,6 @@ export function AccAssets({ navigate }: PageProps) {
       {/* ── EXCEL IMPORT MODAL ──────────────────────────────────── */}
       {showImportModal && (
         <ExcelImportModal
-          assets={assets}
-          setAssets={setAssets}
           onClose={() => setShowImportModal(false)}
         />
       )}
@@ -2272,7 +2282,11 @@ export function AccAssets({ navigate }: PageProps) {
                 <h3 className="font-bold text-base">
                   مرفقات الأصل — {assetAttach.name}
                 </h3>
-                <p className="text-blue-200 text-xs mt-0.5">مرفق 1 من 2</p>
+                <p className="text-blue-200 text-xs mt-0.5">
+                  {attachmentsLoading
+                    ? t("جاري التحميل...", "Loading...")
+                    : `${assetAttachments.length} ${t("مرفق", "attachments")}`}
+                </p>
               </div>
               <button
                 onClick={() => setAssetAttach(null)}
@@ -2282,53 +2296,47 @@ export function AccAssets({ navigate }: PageProps) {
               </button>
             </div>
             <div className="p-5 space-y-3">
-              {[
-                {
-                  name: `صورة_الأصل_${assetAttach.assetId}.jpg`,
-                  type: "صورة",
-                  size: "340KB",
-                  icon: "🖼",
-                },
-                {
-                  name: `فاتورة_شراء_${assetAttach.assetId}.pdf`,
-                  type: "PDF",
-                  size: "180KB",
-                  icon: "📄",
-                },
-              ].map((att, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl hover:bg-gray-50 cursor-pointer group"
-                >
+              {attachmentsLoading ? (
+                <p className="text-xs text-gray-500 text-center py-6">
+                  {t("جاري تحميل المرفقات من الخادم...", "Loading attachments from server...")}
+                </p>
+              ) : assetAttachments.length === 0 ? (
+                <p className="text-xs text-gray-500 text-center py-6">
+                  {t("لا توجد مرفقات محفوظة لهذا الأصل.", "No persisted attachments found for this asset.")}
+                </p>
+              ) : (
+                assetAttachments.map((att) => (
                   <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 text-xl ${att.type === "صورة" ? "bg-purple-100" : "bg-blue-100"}`}
+                    key={att.id}
+                    className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl hover:bg-gray-50 group"
                   >
-                    {att.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className="text-sm font-medium text-gray-800 truncate"
-                      dir="ltr"
+                    <div
+                      className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 text-xl ${att.kind === "invoice" ? "bg-blue-100" : "bg-purple-100"}`}
                     >
-                      {att.name}
-                    </p>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      {att.type} · {att.size}
-                    </p>
+                      {att.kind === "invoice" ? "📄" : "🖼"}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p
+                        className="text-sm font-medium text-gray-800 truncate"
+                        dir="ltr"
+                      >
+                        {att.fileName}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {att.kind} · {att.fileType ?? "file"}
+                      </p>
+                    </div>
+                    <Btn
+                      size="sm"
+                      onClick={() => openAuthorizedAttachment(att.downloadUrl)}
+                    >
+                      <Eye size={11} /> {t("عرض", "View")}
+                    </Btn>
                   </div>
-                  <Btn
-                    size="sm"
-                    className="opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <Eye size={11} /> {t("عرض", "View")}
-                  </Btn>
-                </div>
-              ))}
+                ))
+              )}
             </div>
             <div className="px-5 pb-4 flex gap-2 justify-end border-t border-gray-100 pt-3">
-              <Btn size="sm">
-                <Plus size={11} /> {t("إضافة مرفق", "Add Attachment")}
-              </Btn>
               <Btn size="sm" onClick={() => setAssetAttach(null)}>
                 {t("إغلاق", "Close")}
               </Btn>

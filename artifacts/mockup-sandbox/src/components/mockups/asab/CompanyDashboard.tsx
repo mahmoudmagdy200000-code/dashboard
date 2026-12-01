@@ -33,6 +33,8 @@ import {
 } from "./_pages/accountant/employeeSalesHelpers";
 import { useEmployeeDeliveredSales } from "./_pages/accountant/useEmployeeDeliveredSales";
 import { LangContext } from "./_shared/LangContext.tsx";
+import { AccAssets } from "./_pages/accountant/AccAssets";
+import { AssetDraftProvider } from "./_shared/assetDraft";
 import { api, generateCommandId } from "../../../api/client";
 import { toast } from "sonner";
 import { ErrorBoundary } from "../../ErrorBoundary.tsx";
@@ -47,7 +49,7 @@ import {
   useOperations, useApproveOperation, useRejectOperation, useBulkApprove, useFinalApprove, useBulkFinalApprove,
   useVerifyExpenseInvoice, useUnverifyExpenseInvoice, useReviewExpenseInvoice,
   useExpensesKpis, useConvertToAssetDraft,
-  useAssetDrafts, useConfirmAssetDraft, useDiscardAssetDraft, useImportAssets, useCreateAsset, usePatchAsset, useAssets, useExportAssets,
+  useAssetDrafts, useConfirmAssetDraft, useDiscardAssetDraft, useImportAssets, useConfirmAssetsImport, useCreateAsset, usePatchAsset, useAssets, useExportAssets,
   useAssetCategories, useAssetEnums,
   useInventoryBranches, useFlagInventoryBranch,
   useFlagInventoryItems, useSendInventoryNotification, useMarkInventoryConfirmed,
@@ -6889,13 +6891,40 @@ function AccInventoryItemsPage({ onBack }:{ onBack:()=>void }) {
 // ═══════════════════════════════════════════════════
 // ACCOUNTANT — ASSETS MODULE
 // ═══════════════════════════════════════════════════
-function AccCompanyAssets() {
+function AccCompanyAssets({ navigate }: { navigate: (p: string) => void }) {
+  const { lang, setLang, dir } = useCLang();
+  const sharedT = <T,>(ar: T, en: T): T => (lang === "ar" ? ar : en);
+  const noop = () => {};
+  return (
+    <LangContext.Provider value={{ lang, setLang, t: sharedT, dir }}>
+      <AssetDraftProvider>
+        <AccAssets
+          navigate={navigate}
+          setModal={noop}
+          setDetailId={noop}
+          detailId={null}
+          ops={[]}
+          approveOp={noop}
+          rejectOp={noop}
+          finalApproveOp={noop}
+          bulkApprove={noop}
+        />
+      </AssetDraftProvider>
+    </LangContext.Provider>
+  );
+}
+
+function LegacyAccCompanyAssetsUnused() {
   const { t, dir } = useCLang();
   const { drafts, confirmDraft, discardDraft } = useContext(CAssetDraftContext);
   const createAssetMut = useCreateAsset();
   const patchAssetMut = usePatchAsset();
   const exportAssetsMut = useExportAssets();
   const importAssetsMut = useImportAssets();
+  const confirmImportMut = useConfirmAssetsImport();
+  const [importPreview, setImportPreview] = useState<NonNullable<typeof importAssetsMut.data> | null>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [selectedImportRowIds, setSelectedImportRowIds] = useState<string[]>([]);
   const { data: categories = [] } = useAssetCategories();
   const { data: invBranchesResp } = useInventoryBranches();
   const branchOpts = invBranchesResp?.branches ?? [];
@@ -6980,19 +7009,29 @@ function AccCompanyAssets() {
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div><h2 className="text-xl font-bold text-gray-800">{t("الأصول الثابتة","Fixed Assets")}</h2><p className="text-gray-400 text-sm">{totalCount} {t("أصل مسجل","registered assets")}{draftAssets.length>0?` + ${draftAssets.length} ${t("مسودة","draft")}`:""}</p></div>
         <div className="flex gap-2 flex-wrap">
-          <input type="file" id="asset-import-file" accept=".xlsx,.csv" onChange={e=>{ const f=e.target.files?.[0]; if(f) importAssetsMut.mutate(f); }} style={{display:"none"}}/>
+          <input type="file" id="asset-import-file" accept=".xls,.xlsx,.csv" onChange={e=>{ const f=e.target.files?.[0]; if(f) importAssetsMut.mutate(f,{onSuccess:preview=>{setImportPreview(preview);setImportFile(f);setSelectedImportRowIds(preview.rows.filter(row=>row.errors.length===0).map(row=>row.rowId));}}); }} style={{display:"none"}}/>
           <Btn size="sm" onClick={()=>exportAssetsMut.mutate({format:"xlsx", category:catFilter!=="all"?catFilter:undefined})}><Download size={12}/> Excel</Btn>
           <Btn size="sm" onClick={()=>document.getElementById("asset-import-file")?.click()}><Upload size={12}/> {t("استيراد","Import")}</Btn>
           <Btn variant="primary" onClick={()=>setShowAdd(true)}><Plus size={13}/> {t("أصل جديد","New Asset")}</Btn>
         </div>
       </div>
 
-      {importAssetsMut.data && importAssetsMut.data.errors?.length>0 && (
+      {importPreview && importPreview.summary.invalidRows>0 && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs">
-          <p className="font-bold text-red-800 mb-1">{t("صفوف مرفوضة في الاستيراد","Rejected import rows")} ({importAssetsMut.data.errors.length})</p>
-          {importAssetsMut.data.errors.slice(0,8).map((e,i)=>(
-            <p key={i} className="text-red-600">• {t("صف","Row")} {e.row}: {e.message}</p>
+          <p className="font-bold text-red-800 mb-1">{t("صفوف تحتاج إلى تصحيح","Rows needing correction")} ({importPreview.summary.invalidRows})</p>
+          {importPreview.rows.filter(row=>row.errors.length>0).slice(0,8).map(row=>(
+            <p key={row.rowId} className="text-red-600">• {t("صف","Row")} {row.rowNumber}: {row.errors.map(error=>error.messageAr??error.message).filter(Boolean).join(" · ")}</p>
           ))}
+        </div>
+      )}
+
+      {importPreview && importFile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={t("معاينة استيراد الأصول","Asset import preview")}>
+          <div className="max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl" dir={dir}>
+            <div className="flex items-center justify-between border-b p-4"><div><h3 className="font-bold">{t("معاينة ملف الأصول","Preview asset file")}</h3><p className="text-xs text-gray-500">{importPreview.fileName} · {importPreview.summary.validRows} {t("صف صالح","valid rows")} · {importPreview.summary.invalidRows} {t("صف غير صالح","invalid rows")}</p></div><button type="button" onClick={()=>{setImportPreview(null);setImportFile(null);}} className="text-gray-500"><X size={18}/></button></div>
+            <div className="max-h-[65vh] overflow-auto"><table className="w-full min-w-[760px] text-sm"><thead className="sticky top-0 bg-gray-50 text-xs text-gray-500"><tr><th className="p-2">✓</th><th className="p-2 text-start">{t("الصف","Row")}</th><th className="p-2 text-start">{t("الأصل","Asset")}</th><th className="p-2 text-start">{t("الفرع","Branch")}</th><th className="p-2 text-end">{t("التكلفة","Cost")}</th><th className="p-2 text-start">{t("التحقق","Validation")}</th></tr></thead><tbody>{importPreview.rows.map(row=><tr key={row.rowId} className="border-t"><td className="p-2 text-center"><input type="checkbox" disabled={row.errors.length>0} checked={selectedImportRowIds.includes(row.rowId)} onChange={event=>setSelectedImportRowIds(current=>event.target.checked?[...current,row.rowId]:current.filter(id=>id!==row.rowId))}/></td><td className="p-2">{row.rowNumber}</td><td className="p-2">{row.asset.name||"—"}</td><td className="p-2">{row.asset.branchName||"—"}</td><td className="p-2 text-end">{row.asset.costHalalas === null ? "—" : `${(row.asset.costHalalas / 100).toFixed(2)} ${SAR}`}</td><td className="p-2 text-xs text-red-700">{row.errors.map(error=>error.messageAr??error.message).filter(Boolean).join(" · ")||t("صالح","Valid")}</td></tr>)}</tbody></table></div>
+            <div className="flex items-center justify-between gap-3 border-t p-4"><span className="text-xs text-gray-500">{selectedImportRowIds.length} {t("صف محدد","rows selected")}</span><div className="flex gap-2"><Btn onClick={()=>{setImportPreview(null);setImportFile(null);}}>{t("إلغاء","Cancel")}</Btn><Btn variant="primary" disabled={selectedImportRowIds.length===0||confirmImportMut.isPending} onClick={()=>confirmImportMut.mutate({file:importFile,batchId:importPreview.batchId,selectedRowIds:selectedImportRowIds},{onSuccess:()=>{setImportPreview(null);setImportFile(null);}})}>{t("تأكيد الصفوف المحددة","Confirm selected rows")}</Btn></div></div>
+          </div>
         </div>
       )}
 
@@ -9697,7 +9736,7 @@ function AccountantRoot({ page, navigate, ops, approve, reject, requestClarifica
   if(page==="acc-purchases")  return <AccCompanyPurchases ops={ops} approve={approve} reject={reject} bulkApprove={bulkApprove} requestClarification={requestClarification}/>;
   if(page==="acc-inventory")  return <AccCompanyInventory navigate={navigate} ops={ops} approve={approve} reject={reject}/>;
   if(page==="acc-waste")      return <AccCompanyWaste/>;
-  if(page==="acc-assets")     return <AccCompanyAssets/>;
+  if(page==="acc-assets")     return <AccCompanyAssets navigate={navigate}/>;
   if(page==="acc-shifts")     return <AccCompanyShifts approve={approve} reject={reject} requestClarification={requestClarification} page={shiftReviewPage} setPage={setShiftReviewPage} selectedShiftTarget={selectedShiftTarget} onClearSelectedShift={() => setSelectedShiftTarget(null)}/>;
   if(page==="acc-employees")  return <AccCompanyEmployees/>;
   if(page==="acc-cash")       return <AccCompanyCash/>;

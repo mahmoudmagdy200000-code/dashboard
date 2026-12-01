@@ -18,6 +18,7 @@ import type {
   PlatformReminderRule,
   PlatformShift,
 } from "../../types/platform";
+import type { ConfirmDraftResponse, Employee } from "../../types/company";
 import {
   queryKeys,
   type PlatformAccountantOpsFilter,
@@ -100,9 +101,9 @@ export function useConvertExpenseToAsset() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["platform", "accountant", "assets"] });
-      qc.invalidateQueries({
-        queryKey: ["platform", "accountant", "asset-drafts"],
-      });
+      qc.invalidateQueries({ queryKey: queryKeys.platformAssetDrafts });
+      qc.invalidateQueries({ queryKey: queryKeys.assetDrafts });
+      qc.invalidateQueries({ queryKey: ["assets"] });
       toast.success("تم تحويل المصروف إلى أصل");
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),
@@ -110,6 +111,16 @@ export function useConvertExpenseToAsset() {
 }
 
 // ─── Assets ─────────────────────────────────────────────────────────────────
+export interface PlatformAssetAttachment {
+  id: string;
+  kind: string;
+  fileName: string;
+  fileType: string | null;
+  fileSize: number | null;
+  uploadedAt: string | null;
+  downloadUrl: string;
+}
+
 export function usePlatformAssets(filter: PlatformAssetsFilter = {}) {
   return useQuery({
     queryKey: queryKeys.platformAssets(filter),
@@ -117,6 +128,58 @@ export function usePlatformAssets(filter: PlatformAssetsFilter = {}) {
       const res = await api.get<Page<PlatformAsset> | PlatformAsset[]>(
         "/accountant/assets",
         { params: filter },
+      );
+      const d = res.data;
+      return Array.isArray(d) ? { data: d, meta: {} } : d;
+    },
+  });
+}
+
+export function useTransferPlatformAssetCustody() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: {
+      assetId: string;
+      fromEmployeeId: string | null;
+      employeeId: string;
+      reason: string;
+      requestKey: string;
+    }) => {
+      const { assetId, ...payload } = body;
+      const res = await api.post<unknown>(
+        `/accountant/assets/${encodeURIComponent(assetId)}/custody-transfer`,
+        payload,
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["platform", "accountant", "assets"] });
+      toast.success("تم توثيق نقل العهدة");
+    },
+    onError: (e) => toast.error(getErrorMessage(e, "ar")),
+  });
+}
+
+export function usePlatformAssetCustodyEmployees(branchId?: string) {
+  return useQuery({
+    queryKey: ["platform", "accountant", "asset-custody-employees", branchId ?? ""],
+    enabled: Boolean(branchId),
+    queryFn: async () => {
+      const res = await api.get<Page<Employee> | Employee[]>("/accountant/employees", {
+        params: { branchId, pageSize: 100 },
+      });
+      return Array.isArray(res.data) ? res.data : (res.data.data ?? []);
+    },
+  });
+}
+
+export function usePlatformAssetAttachments(assetId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["platform", "accountant", "asset-attachments", assetId],
+    enabled: Boolean(assetId),
+    queryFn: async () => {
+      const res = await api.get<{ data: PlatformAssetAttachment[] } | PlatformAssetAttachment[]>(
+        `/accountant/assets/${assetId}/attachments`,
       );
       const d = res.data;
       return Array.isArray(d) ? d : (d.data ?? []);
@@ -172,20 +235,16 @@ export function useConfirmPlatformAsset() {
 export function useConfirmPlatformAssetDraft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      draftId,
-      ...body
-    }: { draftId: string } & Record<string, unknown>) => {
-      const res = await api.post<PlatformAsset>(
+    mutationFn: async (draftId: string) => {
+      const res = await api.post<ConfirmDraftResponse>(
         `/accountant/asset-drafts/${draftId}/confirm`,
-        body,
       );
       return res.data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["platform", "accountant", "asset-drafts"],
-      });
+      qc.invalidateQueries({ queryKey: queryKeys.platformAssetDrafts });
+      qc.invalidateQueries({ queryKey: queryKeys.assetDrafts });
+      qc.invalidateQueries({ queryKey: ["assets"] });
       qc.invalidateQueries({ queryKey: ["platform", "accountant", "assets"] });
       toast.success("تم تأكيد المسودة");
     },
@@ -200,9 +259,9 @@ export function useDeletePlatformAssetDraft() {
       await api.delete(`/accountant/asset-drafts/${draftId}`);
     },
     onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["platform", "accountant", "asset-drafts"],
-      });
+      qc.invalidateQueries({ queryKey: queryKeys.platformAssetDrafts });
+      qc.invalidateQueries({ queryKey: queryKeys.assetDrafts });
+      qc.invalidateQueries({ queryKey: ["assets"] });
       toast.success("تم حذف المسودة");
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),
