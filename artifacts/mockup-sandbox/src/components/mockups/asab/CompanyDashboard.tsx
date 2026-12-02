@@ -2714,19 +2714,21 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
   const restaurantsCount = apiTotals.restaurantsCount ?? apiBrands.reduce((s,b)=>s+(b.restaurantsCount ?? 0),0);
   const branchesCount    = apiTotals.branchesCount    ?? apiBrands.reduce((s,b)=>s+(b.branchesCount ?? 0),0);
   const usersCount       = apiTotals.usersCount       ?? 0;
-  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null }>;
-  const branchesMax = usage.branches?.max ?? null;
-  const usersMax    = usage.users?.max    ?? null;
+  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null } | undefined>;
+  const branchesMax = usage.branches ? usage.branches.max : undefined;
+  const usersMax    = usage.users    ? usage.users.max    : undefined;
   const rawPriceHalalas = (apiSub as any)?.priceHalalas ?? (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
   const planPrice   = rawPriceHalalas != null ? (Number(rawPriceHalalas) / 100) : null;
   const daysRemaining = apiSub?.daysRemaining ?? null;
   const branchCompletionRate = (apiKpis.branchCompletionRate as number | undefined) ?? 0;
   const branchesAboveTarget  = (apiKpis.branchesAboveTarget  as number | undefined) ?? 0;
+  const formatCap = (used: number, max: number | null | undefined) =>
+    max === undefined ? `${used} / —` : max === null ? `${used} / ∞` : formatQuota(used, max, lang).label;
   const statItems:[string,string,string,string][] = [
     [t("العلامات","Brands"),       `${brandsCount} / ∞`,"",""],
     [t("المطاعم","Restaurants"),   `${restaurantsCount} / ∞`,"",""],
-    [t("الفروع","Branches"),        formatQuota(branchesCount, branchesMax, lang).label,"",""],
-    [t("المستخدمون","Users"),       formatQuota(usersCount, usersMax, lang).label,"",""],
+    [t("الفروع","Branches"),        formatCap(branchesCount, branchesMax),"",""],
+    [t("المستخدمون","Users"),       formatCap(usersCount, usersMax),"",""],
   ];
   return (
     <div className="space-y-5" dir={dir}>
@@ -2855,22 +2857,22 @@ export function CASubscription() {
       current: hasActiveSub ? (p.isCurrent ?? false) : false,
     };
   });
-  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null }>;
+  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null } | undefined>;
   const branchesUsed = usage.branches?.used ?? 0;
-  const branchesMax  = usage.branches?.max  ?? 0;
+  const branchesMax  = usage.branches ? usage.branches.max : undefined;
   const usersUsed    = usage.users?.used    ?? 0;
-  const usersMax     = usage.users?.max     ?? 0;
-  // T14.4 — storage quota is now `usage.storage {used, max(GB)}` (max null = unlimited).
-  // Fall back to the legacy `storageGB` key for older payloads.
+  const usersMax     = usage.users    ? usage.users.max    : undefined;
+  // T14.4 — storage quota is now `usage.storage {used, max(GB)}` (max null = unlimited, undefined = unknown).
   const storageMeter = usage.storage ?? (usage as any).storageGB;
   const storageUsed  = storageMeter?.used ?? 0;
-  const storageMax   = storageMeter?.max ?? null; // null → unlimited («∞»)
+  const storageMax   = storageMeter ? storageMeter.max : undefined;
   const currentPlan = hasActiveSub ? plansList.find(p => p.isCurrent) : undefined;
   const currentPlanName = apiSub?.planName || (currentPlan ? (lang === "ar" ? (currentPlan.nameAr || currentPlan.name) : (currentPlan.nameEn || currentPlan.name)) : "");
-  const currentPriceAnnualObj = formatPlanPrice(currentPlan?.priceAnnualHalalas, lang);
-  const currentPriceMonthlyObj = formatPlanPrice(currentPlan?.priceMonthlyHalalas, lang);
-  const currentPlanPriceAnnual = currentPriceAnnualObj.formatted;
-  const currentPlanPriceMonthly = currentPriceMonthlyObj.formatted;
+  const subCycle = apiSub?.billingCycle === "monthly" ? "monthly" : apiSub?.billingCycle === "annual" ? "annual" : null;
+  const contractualHalalas = (apiSub as any)?.priceHalalas ?? (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
+  const catalogHalalasForSub = subCycle === "monthly" ? currentPlan?.priceMonthlyHalalas : subCycle === "annual" ? currentPlan?.priceAnnualHalalas : null;
+  const activePriceObj = formatPlanPrice(contractualHalalas ?? catalogHalalasForSub, lang);
+  const activePriceSource = contractualHalalas != null ? t("تعاقدي","Contractual") : catalogHalalasForSub != null ? t("كتالوج","Catalog") : null;
   const SAR = t("ر.س","SAR");
   const perYear = t("سنة","year"); const perMonth = t("شهر","mo");
 
@@ -2955,19 +2957,23 @@ export function CASubscription() {
               <div className="flex items-center gap-2"><span className="font-black text-xl">{t(PLAN_AR[currentPlanName]||currentPlanName, currentPlanName)}</span><Badge className="bg-white/20 text-white text-[10px]">{t("الخطة الحالية","Current Plan")}</Badge></div>
               <p className="text-white/70 text-xs mt-0.5">{((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd) ? t(`ينتهي في ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`, `Expires ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`) : t("تجديد سنوي تلقائي","Annual auto-renew")}</p>
             </div>
-            <p className="text-2xl font-black">
-              {billing==="annual"?currentPlanPriceAnnual:currentPlanPriceMonthly}
-              {(!currentPriceAnnualObj.isCustom && !currentPriceMonthlyObj.isCustom) && (
-                <span className="text-sm font-normal text-white/60"> {SAR}/{billing==="annual"?perYear:perMonth}</span>
-              )}
-            </p>
+            <div className={dir==="ltr"?"text-left":"text-right"}>
+              <p className="text-2xl font-black">
+                {activePriceObj.formatted}
+                {!activePriceObj.isCustom && subCycle && (
+                  <span className="text-sm font-normal text-white/60"> {SAR}/{subCycle==="annual"?perYear:perMonth}</span>
+                )}
+              </p>
+              {activePriceSource && <p className="text-[11px] text-white/70">{activePriceSource}</p>}
+            </div>
           </div>
           <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            {([[t("الفروع","Branches"),branchesUsed,branchesMax,"bg-blue-500"],[t("المستخدمون","Users"),usersUsed,usersMax,"bg-purple-500"],[t("التخزين (GB)","Storage (GB)"),storageUsed,storageMax,"bg-emerald-500"]] as [string,number,number|null,string][]).map(([l,u,m,c])=>{
-              const unlimited = m === null || m === undefined;   // T14.4 — unlimited plan → «/∞»
-              const pct = unlimited || Number(m) <= 0 ? 0 : Math.min(100, Math.round((Number(u)/Number(m))*100));
+            {([[t("الفروع","Branches"),branchesUsed,branchesMax,"bg-blue-500"],[t("المستخدمون","Users"),usersUsed,usersMax,"bg-purple-500"],[t("التخزين (GB)","Storage (GB)"),storageUsed,storageMax,"bg-emerald-500"]] as [string,number,number|null|undefined,string][]).map(([l,u,m,c])=>{
+              const unknown = m === undefined;
+              const unlimited = m === null;   // T14.4 — unlimited plan → «/∞»
+              const pct = unknown || unlimited || Number(m) <= 0 ? 0 : Math.min(100, Math.round((Number(u)/Number(m))*100));
               return (
-              <div key={String(l)}><div className="flex justify-between mb-1.5 text-xs font-semibold text-gray-600"><span>{l}</span><span>{u}/{unlimited?"∞":m}</span></div><div className="w-full h-2 bg-gray-100 rounded-full"><div className={`h-2 rounded-full ${c}`} style={{width:`${pct}%`}}/></div></div>
+              <div key={String(l)}><div className="flex justify-between mb-1.5 text-xs font-semibold text-gray-600"><span>{l}</span><span>{u}/{unknown?"—":unlimited?"∞":m}</span></div><div className="w-full h-2 bg-gray-100 rounded-full"><div className={`h-2 rounded-full ${c}`} style={{width:`${pct}%`}}/></div></div>
             );})}
           </div>
         </div>
