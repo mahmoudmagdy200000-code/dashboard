@@ -2715,18 +2715,24 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
   const branchesCount    = apiTotals.branchesCount    ?? apiBrands.reduce((s,b)=>s+(b.branchesCount ?? 0),0);
   const usersCount       = apiTotals.usersCount       ?? 0;
   const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null } | undefined>;
-  const branchesMax = usage.branches ? usage.branches.max : undefined;
-  const usersMax    = usage.users    ? usage.users.max    : undefined;
-  const rawPriceHalalas = (apiSub as any)?.priceHalalas ?? (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
-  const planPrice   = rawPriceHalalas != null ? (Number(rawPriceHalalas) / 100) : null;
+  const brandsMax      = usage.brands      ? usage.brands.max      : undefined;
+  const restaurantsMax = usage.restaurants ? usage.restaurants.max : undefined;
+  const branchesMax    = usage.branches    ? usage.branches.max    : undefined;
+  const usersMax       = usage.users       ? usage.users.max       : undefined;
+  const subCycle       = apiSub?.billingCycle === "monthly" ? "monthly" : apiSub?.billingCycle === "annual" ? "annual" : null;
+  const contractualHalalas = (apiSub as any)?.priceHalalas ?? null;
+  const nextInvoiceHalalas = (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
+  const rawPriceHalalas = contractualHalalas ?? nextInvoiceHalalas ?? null;
+  const planPrice      = rawPriceHalalas != null ? (Number(rawPriceHalalas) / 100) : null;
+  const planCycleSuffix = subCycle === "monthly" ? t("ر.س/شهر","SAR/mo") : subCycle === "annual" ? t("ر.س/سنة","SAR/year") : t("ر.س","SAR");
   const daysRemaining = apiSub?.daysRemaining ?? null;
   const branchCompletionRate = (apiKpis.branchCompletionRate as number | undefined) ?? 0;
   const branchesAboveTarget  = (apiKpis.branchesAboveTarget  as number | undefined) ?? 0;
   const formatCap = (used: number, max: number | null | undefined) =>
     max === undefined ? `${used} / —` : max === null ? `${used} / ∞` : formatQuota(used, max, lang).label;
   const statItems:[string,string,string,string][] = [
-    [t("العلامات","Brands"),       `${brandsCount} / ∞`,"",""],
-    [t("المطاعم","Restaurants"),   `${restaurantsCount} / ∞`,"",""],
+    [t("العلامات","Brands"),       formatCap(brandsCount, brandsMax),"",""],
+    [t("المطاعم","Restaurants"),   formatCap(restaurantsCount, restaurantsMax),"",""],
     [t("الفروع","Branches"),        formatCap(branchesCount, branchesMax),"",""],
     [t("المستخدمون","Users"),       formatCap(usersCount, usersMax),"",""],
   ];
@@ -2794,7 +2800,7 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
               </div>
             </div>
             <div className={dir==="ltr"?"text-left":"text-right"}>
-              <p className="text-3xl font-black">{planPrice !== null ? fmt(planPrice) : "—"} {planPrice !== null && <span className="text-base font-normal text-white/60">{t("ر.س/سنة","SAR/year")}</span>}</p>
+              <p className="text-3xl font-black">{planPrice !== null ? fmt(planPrice) : "—"} {planPrice !== null && <span className="text-base font-normal text-white/60">{planCycleSuffix}</span>}</p>
               <button onClick={()=>navigate("ca-subscription")} className="mt-2 px-4 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold border border-white/30">{t("تفاصيل الاشتراك","Subscription Details")}</button>
             </div>
           </div>
@@ -2869,10 +2875,11 @@ export function CASubscription() {
   const currentPlan = hasActiveSub ? plansList.find(p => p.isCurrent) : undefined;
   const currentPlanName = apiSub?.planName || (currentPlan ? (lang === "ar" ? (currentPlan.nameAr || currentPlan.name) : (currentPlan.nameEn || currentPlan.name)) : "");
   const subCycle = apiSub?.billingCycle === "monthly" ? "monthly" : apiSub?.billingCycle === "annual" ? "annual" : null;
-  const contractualHalalas = (apiSub as any)?.priceHalalas ?? (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
+  const contractualHalalas = (apiSub as any)?.priceHalalas ?? null;
+  const nextInvoiceCatalogHalalas = (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
   const catalogHalalasForSub = subCycle === "monthly" ? currentPlan?.priceMonthlyHalalas : subCycle === "annual" ? currentPlan?.priceAnnualHalalas : null;
-  const activePriceObj = formatPlanPrice(contractualHalalas ?? catalogHalalasForSub, lang);
-  const activePriceSource = contractualHalalas != null ? t("تعاقدي","Contractual") : catalogHalalasForSub != null ? t("كتالوج","Catalog") : null;
+  const activePriceObj = formatPlanPrice(contractualHalalas ?? nextInvoiceCatalogHalalas ?? catalogHalalasForSub, lang);
+  const activePriceSource = contractualHalalas != null ? t("تعاقدي","Contractual") : (nextInvoiceCatalogHalalas != null || catalogHalalasForSub != null) ? t("كتالوج","Catalog") : null;
   const SAR = t("ر.س","SAR");
   const perYear = t("سنة","year"); const perMonth = t("شهر","mo");
 
