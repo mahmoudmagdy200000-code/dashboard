@@ -2715,10 +2715,11 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
   const branchesCount    = apiTotals.branchesCount    ?? apiBrands.reduce((s,b)=>s+(b.branchesCount ?? 0),0);
   const usersCount       = apiTotals.usersCount       ?? 0;
   const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null }>;
-  const branchesMax = usage.branches?.max ?? 0;
-  const usersMax    = usage.users?.max    ?? 0;
-  const planPrice   = (((apiSub as any)?.priceHalalas as number) ?? 0) / 100;
-  const daysRemaining = apiSub?.daysRemaining ?? 0;
+  const branchesMax = usage.branches?.max ?? null;
+  const usersMax    = usage.users?.max    ?? null;
+  const rawPriceHalalas = (apiSub as any)?.priceHalalas ?? (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
+  const planPrice   = rawPriceHalalas != null ? (Number(rawPriceHalalas) / 100) : null;
+  const daysRemaining = apiSub?.daysRemaining ?? null;
   const branchCompletionRate = (apiKpis.branchCompletionRate as number | undefined) ?? 0;
   const branchesAboveTarget  = (apiKpis.branchesAboveTarget  as number | undefined) ?? 0;
   const statItems:[string,string,string,string][] = [
@@ -2780,7 +2781,10 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <p className="font-bold text-lg">{apiSub?.planName || (apiDashboard?.company?.plan ? t(PLAN_AR[apiDashboard.company.plan]||apiDashboard.company.plan, apiDashboard.company.plan) : t("الخطة الحالية","Current Plan"))} — {t("نشطة ✅","Active ✅")}</p>
-              <p className="text-white/70 text-sm mt-0.5">{((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd) ? t(`ينتهي في ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)} · متبقي `, `Expires ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)} · `) : t("متبقي ", "Remaining ")}<span className="text-cyan-300 font-bold">{daysRemaining}</span> {t("يوم","days remaining")}</p>
+              <p className="text-white/70 text-sm mt-0.5">
+                {((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd) ? t(`ينتهي في ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`, `Expires ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`) : t("فترة الاشتراك","Subscription period")}
+                {daysRemaining !== null ? <> · {t("متبقي ","Remaining ")}<span className="text-cyan-300 font-bold">{daysRemaining}</span> {t("يوم","days")}</> : <> · <span className="text-cyan-300 font-bold">—</span></>}
+              </p>
               <div className="flex items-center gap-6 mt-3 flex-wrap">
                 {statItems.map(([l,v])=>(
                   <div key={l}><p className="text-white/50 text-xs">{l}</p><p className="font-bold">{v}</p></div>
@@ -2788,8 +2792,8 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
               </div>
             </div>
             <div className={dir==="ltr"?"text-left":"text-right"}>
-              <p className="text-3xl font-black">{fmt(planPrice)} <span className="text-base font-normal text-white/60">{t("ر.س/سنة","SAR/year")}</span></p>
-              <button onClick={()=>navigate("ca-subscription")} className="mt-2 px-4 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold border border-white/30">{t("ترقية الخطة ↑","Upgrade Plan ↑")}</button>
+              <p className="text-3xl font-black">{planPrice !== null ? fmt(planPrice) : "—"} {planPrice !== null && <span className="text-base font-normal text-white/60">{t("ر.س/سنة","SAR/year")}</span>}</p>
+              <button onClick={()=>navigate("ca-subscription")} className="mt-2 px-4 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold border border-white/30">{t("تفاصيل الاشتراك","Subscription Details")}</button>
             </div>
           </div>
         </div>
@@ -3005,11 +3009,9 @@ export function CASubscription() {
                 <ul className="space-y-1.5 mb-5">{p.features.map((f, fi)=><li key={fi} className="flex items-center gap-2 text-xs text-gray-600"><Check size={11} className="text-emerald-500 flex-shrink-0"/>{f}</li>)}</ul>
                 {p.current ? (
                   <div className="w-full py-2 rounded-lg bg-purple-100 text-purple-700 text-xs font-bold text-center">{t("خطتك الحالية ✓","Your Current Plan ✓")}</div>
-                ) : p.price_m === null ? (
-                  <button onClick={()=>contactMut.mutate({ message: t("استفسار عن خطة المؤسسات","Enterprise plan inquiry") })} className="w-full py-2 rounded-lg border-2 border-purple-300 text-purple-700 text-xs font-bold hover:bg-purple-50">{t("تواصل مع المبيعات","Contact Sales")}</button>
                 ) : (
-                  <button onClick={()=>upgradeMut.mutate({ planId: p.id, billingCycle: billing })} className="w-full py-2 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700">
-                    {hasActiveSub ? t("ترقية ↑","Upgrade ↑") : t("اختيار الخطة","Select Plan")}
+                  <button onClick={()=>contactMut.mutate({ message: t(`طلب تعديل الخطة إلى ${PLAN_AR[p.plan]||p.plan} عبر إدارة المنصة`, `Request plan change to ${p.plan} via System Admin`) })} className="w-full py-2 rounded-lg border-2 border-purple-300 text-purple-700 text-xs font-bold hover:bg-purple-50">
+                    {t("طلب عبر إدارة المنصة / المبيعات","Request via System Admin / Sales")}
                   </button>
                 )}
               </div>
