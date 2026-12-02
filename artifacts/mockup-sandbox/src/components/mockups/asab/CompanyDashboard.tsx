@@ -2860,10 +2860,19 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
           </div>
         </div>
       )}
+      <div role="note" className="px-4 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs flex items-center justify-between flex-wrap gap-2">
+        <span>
+          {t(
+            "مؤشرات مالية أولية (غير معتمدة محاسبياً — POLICY_OPEN): أرقام المبيعات والمصروفات وصافي الربح معروضة وفق مجاميع الفترة الحالية بانتظار اعتماد السياسة المحاسبية.",
+            "Preliminary Financial KPIs (Unapproved Accounting Rule — POLICY_OPEN): Sales, expenses, and net profit show raw period totals pending final accounting policy sign-off."
+          )}
+        </span>
+        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 shrink-0">POLICY_OPEN</span>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <KpiCard label={t("إجمالي المبيعات الشهرية","Monthly Total Sales")} value={formatSarCompact(totalSalesSar, lang)} sub={t("ر.س في الفترة المحددة","SAR in selected period")} delta={salesDeltaLabel} icon={<TrendingUp size={18} className="text-emerald-600"/>} accent="emerald"/>
-        <KpiCard label={t("إجمالي المصروفات","Total Expenses")}            value={formatSarCompact(totalExpSar, lang)}   sub={t("ر.س في الفترة المحددة","SAR in selected period")} icon={<Wallet size={18} className="text-red-500"/>}      accent="red"/>
-        <KpiCard label={t("صافي الربح","Net Profit")}                       value={formatSarCompact(netProfitSar, lang)} sub={t("ر.س (مجموع الفترة — بانتظار الاعتماد المحاسبي)","SAR (period sum — accounting rule open)")} icon={<BarChart3 size={18} className="text-purple-600"/>} accent="purple"/>
+        <KpiCard label={t("إجمالي المبيعات الشهرية","Monthly Total Sales")} value={formatSarCompact(totalSalesSar, lang)} sub={t("ر.س في الفترة (أولية — غير معتمدة)","SAR in period (preliminary — unapproved)")} delta={salesDeltaLabel} icon={<TrendingUp size={18} className="text-emerald-600"/>} accent="emerald"/>
+        <KpiCard label={t("إجمالي المصروفات","Total Expenses")}            value={formatSarCompact(totalExpSar, lang)}   sub={t("ر.س في الفترة (أولية — غير معتمدة)","SAR in period (preliminary — unapproved)")} icon={<Wallet size={18} className="text-red-500"/>}      accent="red"/>
+        <KpiCard label={t("صافي الربح","Net Profit")}                       value={formatSarCompact(netProfitSar, lang)} sub={t("ر.س (أولية — مجموع الفترة بانتظار الاعتماد المحاسبي)","SAR (preliminary — period sum awaiting accounting rule)")} icon={<BarChart3 size={18} className="text-purple-600"/>} accent="purple"/>
         <KpiCard label={t("معدل إنجاز الفروع","Branch Completion Rate")}    value={branchCompletionRate != null ? `${branchCompletionRate}%` : "—"} sub={branchesAboveTarget != null && branchesCount != null ? t(`${branchesAboveTarget} من ${branchesCount} فرع فوق الهدف`,`${branchesAboveTarget} of ${branchesCount} branches above target`) : t("بيانات الفروع غير متاحة","Branch metrics unavailable")} icon={<CheckCircle2 size={18} className="text-blue-600"/>} accent="blue"/>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
@@ -3839,7 +3848,7 @@ function CABilling() {
         <KpiCard
           label={t("إجمالي المدفوع","Total Paid")}
           value={fmt(kpis.totalPaid)}
-          sub={kpis.isSummaryBasedPaid ? t("إجمالي مدفوعات الشركة (ملخص الحساب)", "Company total (billing summary)") : t(`${kpis.paidCount} فاتورة مدفوعة بالصفحة`, `${kpis.paidCount} paid on page`)}
+          sub={kpis.isSummaryBasedPaid ? t("إجمالي مدفوعات الشركة (أولية — POLICY_OPEN)", "Company total (preliminary — POLICY_OPEN)") : t(`${kpis.paidCount} فاتورة مدفوعة بالصفحة`, `${kpis.paidCount} paid on page`)}
           icon={<Wallet size={18} className="text-emerald-600"/>}
           accent="emerald"
         />
