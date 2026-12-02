@@ -144,8 +144,6 @@ import {
   formatQuota,
   canToggleModule,
   normalizeCompanyDashboardBrands,
-  normalizeTreeBranchMetrics,
-  isOperationalBranchActive,
   formatSarCompact,
   DESKTOP_BREAKPOINT_PX,
   trapDrawerFocus,
@@ -3428,12 +3426,21 @@ export function CABranches() {
     restaurants: (Array.isArray(b.restaurants) ? b.restaurants : []).map((r: any): BTRest => ({
       id: r.id, name: r.name,
       branches: (Array.isArray(r.branches) ? r.branches : []).map((br: any): BTBranch => {
-        const metrics = normalizeTreeBranchMetrics(br);
+        const rawSales = br?.salesMonthHalalas ?? br?.monthlySalesHalalas ?? null;
+        const rawTarget = br?.targetHalalas ?? br?.monthlyTargetHalalas ?? null;
+        const salesM = rawSales != null && Number.isFinite(Number(rawSales)) ? Number(rawSales) / 100 : null;
+        const target = rawTarget != null && Number.isFinite(Number(rawTarget)) ? Number(rawTarget) / 100 : null;
+        const pctOfTarget =
+          br?.pctOfTarget != null && Number.isFinite(Number(br.pctOfTarget))
+            ? Math.round(Number(br.pctOfTarget))
+            : salesM != null && target != null && target > 0
+              ? Math.round((salesM / target) * 100)
+              : null;
         return {
           id: br.id, name: br.name, city: br.city ?? "", mgr: br.managerName ?? "—", mgrUserId: br.managerUserId,
-          salesM: metrics.salesSar,
-          target: metrics.targetSar,
-          pctOfTarget: metrics.pctOfTarget,
+          salesM,
+          target,
+          pctOfTarget,
           status: br.status,
           reviewStatus: br.reviewStatus, // T14.1 — pending_review | approved | rejected
         };
@@ -3473,7 +3480,11 @@ export function CABranches() {
 
   const allBranchesTree: BTBranch[] = brandsTree.flatMap(b => b.restaurants.flatMap(r => r.branches));
   const allRestaurantsCount = brandsTree.reduce((sum, b) => sum + b.restaurants.length, 0);
-  const activeBranchesCount = allBranchesTree.filter(b => isOperationalBranchActive(b)).length;
+  const activeBranchesCount = allBranchesTree.filter(b => {
+    const st = (b.status ?? "active").toLowerCase().trim();
+    const rv = (b.reviewStatus ?? "approved").toLowerCase().trim();
+    return st !== "inactive" && rv !== "pending_review" && rv !== "rejected";
+  }).length;
   const pendingCount = allBranchesTree.filter(b => b.reviewStatus === "pending_review").length;
   const numericBranchSales = allBranchesTree.filter(b => b.salesM != null);
   const totalSales = numericBranchSales.length > 0 ? numericBranchSales.reduce((s: number, b) => s + (b.salesM ?? 0), 0) : null;
@@ -3633,7 +3644,7 @@ export function CABranches() {
         <KpiCard label={t("العلامات التجارية","Brands")}           value={String(brandsTree.length)} sub={t("تحت إدارة المجموعة","Under group management")} icon={<Star size={18} className="text-amber-600"/>} accent="amber"/>
         <KpiCard label={t("إجمالي المطاعم","Total Restaurants")}  value={String(allRestaurantsCount)} sub={t("مطعم","restaurant")} icon={<Home size={18} className="text-blue-600"/>} accent="blue"/>
         <KpiCard label={t("الفروع النشطة","Active Branches")}     value={String(activeBranchesCount)} sub={pendingCount>0?`+${pendingCount} ${t("قيد المراجعة","pending")}`:t("فرع","branches")} icon={<Building2 size={18} className="text-emerald-600"/>} accent="emerald"/>
-        <KpiCard label={t("إجمالي مبيعات شهرية","Monthly Sales")} value={formatSarCompact(totalSales, lang)} sub={t("ر.س","SAR")} icon={<TrendingUp size={18} className="text-purple-600"/>} accent="purple"/>
+        <KpiCard label={t("إجمالي مبيعات شهرية","Monthly Sales")} value={totalSales != null && Number.isFinite(totalSales) ? fmt(Math.round(totalSales)) : "—"} sub={t("ر.س","SAR")} icon={<TrendingUp size={18} className="text-purple-600"/>} accent="purple"/>
       </div>
       <div className="space-y-3">
         {brandsTree.length===0 && (
