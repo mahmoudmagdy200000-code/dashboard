@@ -11,6 +11,10 @@ import {
   formatQuota,
   attemptChatSend,
   canToggleModule,
+  normalizeCompanyDashboardBrands,
+  normalizeTreeBranchMetrics,
+  isOperationalBranchActive,
+  formatSarCompact,
   DESKTOP_BREAKPOINT_PX,
   trapDrawerFocus,
 } from "./companyAdminGuards.ts";
@@ -346,4 +350,45 @@ test("GO-07 B07: editAsset labels are programmatically associated with every for
     "edit-asset-custodian",
   ]);
   assert.deepEqual(controls, labels, "each labelled control must have a matching id exactly once");
+});
+
+test("P20 CA-22 / A3-01-B: normalizeCompanyDashboardBrands reads brandPerformance and distinguishes null from zero", () => {
+  const brands = normalizeCompanyDashboardBrands({
+    brandPerformance: [
+      { id: "b1", name: "عصب", abbr: "ع", color: "#111", branchesCount: 2, monthlySalesHalalas: 180000, monthlyTargetHalalas: 500000, achievementPct: 36 },
+      { id: "b2", name: "مفقود", monthlySalesHalalas: null, monthlyTargetHalalas: 0 },
+    ],
+  });
+  assert.equal(brands.length, 2);
+  assert.equal(brands[0].salesSar, 1800);
+  assert.equal(brands[0].targetSar, 5000);
+  assert.equal(brands[0].achievementPct, 36);
+  assert.equal(brands[1].salesSar, null, "null sales must remain null, not 0");
+  assert.equal(brands[1].targetSar, 0, "explicit zero target must remain 0");
+  assert.equal(brands[1].achievementPct, null);
+});
+
+test("P20 A3-04-A: normalizeTreeBranchMetrics maps salesMonthHalalas/targetHalalas and isOperationalBranchActive checks status+reviewStatus", () => {
+  const m = normalizeTreeBranchMetrics({ salesMonthHalalas: 25000, targetHalalas: 100000 });
+  assert.equal(m.salesSar, 250);
+  assert.equal(m.targetSar, 1000);
+  assert.equal(m.pctOfTarget, 25);
+
+  const missing = normalizeTreeBranchMetrics({});
+  assert.equal(missing.salesSar, null);
+  assert.equal(missing.targetSar, null);
+  assert.equal(missing.pctOfTarget, null);
+
+  assert.equal(isOperationalBranchActive({ status: "active", reviewStatus: "approved" }), true);
+  assert.equal(isOperationalBranchActive({ status: "inactive", reviewStatus: "approved" }), false);
+  assert.equal(isOperationalBranchActive({ status: "active", reviewStatus: "pending_review" }), false);
+  assert.equal(isOperationalBranchActive({ status: "active", reviewStatus: "rejected" }), false);
+});
+
+test("P20 A3-01-B / A3-01-C: formatSarCompact avoids <500->0K truncation and renders dash for null", () => {
+  assert.equal(formatSarCompact(null), "—");
+  assert.equal(formatSarCompact(undefined), "—");
+  assert.equal(formatSarCompact(0), "0");
+  assert.equal(formatSarCompact(250), "250");
+  assert.equal(formatSarCompact(1800), "1,800");
 });

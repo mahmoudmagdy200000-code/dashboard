@@ -424,3 +424,101 @@ export async function attemptChatSend(
 export function canToggleModule(inPlan: boolean, isPending: boolean): boolean {
   return inPlan && !isPending;
 }
+
+// ─── P20: Company Dashboard, Branch Tree & SAR Formatting Contracts ──────────
+export interface NormalizedDashboardBrand {
+  id: string;
+  name: string;
+  abbr: string;
+  color: string;
+  restaurantsCount: number;
+  branchesCount: number | null;
+  salesSar: number | null;
+  targetSar: number | null;
+  achievementPct: number | null;
+}
+
+/**
+ * Normalizes Company Dashboard brand cards from backend `brandPerformance`
+ * (or fallback `brands`), preserving null/undefined separately from real 0.
+ */
+export function normalizeCompanyDashboardBrands(apiDashboard: any): NormalizedDashboardBrand[] {
+  const raw = Array.isArray(apiDashboard?.brandPerformance)
+    ? apiDashboard.brandPerformance
+    : Array.isArray(apiDashboard?.brands)
+      ? apiDashboard.brands
+      : [];
+
+  return raw.map((b: any) => {
+    const rawSales = b?.monthlySalesHalalas ?? b?.salesMonthHalalas ?? null;
+    const rawTarget = b?.monthlyTargetHalalas ?? b?.targetHalalas ?? null;
+    const salesSar = rawSales != null && Number.isFinite(Number(rawSales)) ? Number(rawSales) / 100 : null;
+    const targetSar = rawTarget != null && Number.isFinite(Number(rawTarget)) ? Number(rawTarget) / 100 : null;
+    const achievementPct =
+      b?.achievementPct != null && Number.isFinite(Number(b.achievementPct))
+        ? Math.round(Number(b.achievementPct))
+        : salesSar != null && targetSar != null && targetSar > 0
+          ? Math.round((salesSar / targetSar) * 100)
+          : null;
+
+    return {
+      id: String(b?.id ?? b?.name ?? ""),
+      name: String(b?.name ?? "—"),
+      abbr: String(b?.abbr ?? (b?.name ?? "؟").toString().slice(0, 2)),
+      color: String(b?.color ?? "#7C3AED"),
+      restaurantsCount: Number(b?.restaurantsCount ?? 0),
+      branchesCount: b?.branchesCount != null ? Number(b.branchesCount) : null,
+      salesSar,
+      targetSar,
+      achievementPct,
+    };
+  });
+}
+
+export interface NormalizedTreeBranchMetrics {
+  salesSar: number | null;
+  targetSar: number | null;
+  pctOfTarget: number | null;
+}
+
+/**
+ * Normalizes branch metrics from GET /company/me/brands (`salesMonthHalalas` /
+ * `targetHalalas` with legacy fallback `monthlySalesHalalas` / `monthlyTargetHalalas`),
+ * preserving missing/null as null rather than silent 0.
+ */
+export function normalizeTreeBranchMetrics(br: any): NormalizedTreeBranchMetrics {
+  const rawSales = br?.salesMonthHalalas ?? br?.monthlySalesHalalas ?? null;
+  const rawTarget = br?.targetHalalas ?? br?.monthlyTargetHalalas ?? null;
+  const salesSar = rawSales != null && Number.isFinite(Number(rawSales)) ? Number(rawSales) / 100 : null;
+  const targetSar = rawTarget != null && Number.isFinite(Number(rawTarget)) ? Number(rawTarget) / 100 : null;
+  const pctOfTarget =
+    br?.pctOfTarget != null && Number.isFinite(Number(br.pctOfTarget))
+      ? Math.round(Number(br.pctOfTarget))
+      : salesSar != null && targetSar != null && targetSar > 0
+        ? Math.round((salesSar / targetSar) * 100)
+        : null;
+
+  return { salesSar, targetSar, pctOfTarget };
+}
+
+/**
+ * Operational branch activity check: requires BOTH operational status !== inactive
+ * and reviewStatus !== pending_review / rejected.
+ */
+export function isOperationalBranchActive(branch: { status?: string | null; reviewStatus?: string | null }): boolean {
+  const status = (branch.status ?? "active").toLowerCase().trim();
+  const review = (branch.reviewStatus ?? "approved").toLowerCase().trim();
+  return status !== "inactive" && review !== "pending_review" && review !== "rejected";
+}
+
+/**
+ * Formats SAR KPI values cleanly without collapsing non-zero amounts < 500 SAR
+ * into "0K", and displays "—" when the value is null/undefined.
+ */
+export function formatSarCompact(sarValue: number | null | undefined, locale: "ar" | "en" = "ar"): string {
+  if (sarValue === null || sarValue === undefined || !Number.isFinite(Number(sarValue))) {
+    return "—";
+  }
+  const n = Number(sarValue);
+  return Math.round(n).toLocaleString(locale === "ar" ? "en-US" : "en-US");
+}

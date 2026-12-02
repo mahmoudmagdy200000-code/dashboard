@@ -16,20 +16,27 @@ import {
 } from "../responseContracts";
 
 // ─── Types (sensible defaults — backend may add more fields) ─────────────────
+export interface CompanyDashboardBrandItem {
+  id: string;
+  name: string;
+  color?: string;
+  abbr?: string;
+  restaurantsCount?: number;
+  branchesCount?: number;
+  monthlySalesHalalas?: number | null;
+  monthlyTargetHalalas?: number | null;
+  achievementPct?: number | null;
+  monthlyExpensesHalalas?: number | null;
+  netProfitHalalas?: number | null;
+}
+
 export interface CompanyAdminDashboard {
   company: { id: string; name: string; logo?: string; plan?: string };
-  kpis: Record<string, number | string>;
-  brands?: Array<{
-    id: string;
-    name: string;
-    color?: string;
-    abbr?: string;
-    restaurantsCount: number;
-    branchesCount: number;
-    monthlySalesHalalas: number;
-    monthlyTargetHalalas: number;
-  }>;
+  kpis: Record<string, number | string | boolean | undefined>;
+  brands?: CompanyDashboardBrandItem[];
+  brandPerformance?: CompanyDashboardBrandItem[];
   totals?: Record<string, number>;
+  policyNotices?: { kpiDefinition?: string; priorPeriodBasis?: string };
   // T14.4 — real storage quota (summed from namespaced attachment bytes).
   quotas?: {
     storage?: { usedGb: number; maxGb: number | null };
@@ -128,8 +135,12 @@ export interface Branch {
   city?: string;
   managerUserId?: string;
   managerName?: string;
-  monthlySalesHalalas?: number;
-  monthlyTargetHalalas?: number;
+  salesMonthHalalas?: number | null;
+  expensesMonthHalalas?: number | null;
+  targetHalalas?: number | null;
+  pctOfTarget?: number | null;
+  monthlySalesHalalas?: number | null;
+  monthlyTargetHalalas?: number | null;
   // T14.1 — add-branch is now pending platform review; the branch stays
   // inactive (status !== "active") until a platform admin approves it.
   status?: string;

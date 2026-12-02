@@ -134,7 +134,22 @@ import { getErrorMessage, isApiError } from "../../../api/errors";
 import { isUnassignedAsset, buildAssignPatch, branchPatchPart } from "./assetAssignment";
 import { initialCompanySettingsState, runCompanySettingsSave, type CompanySettingsFormState } from "./companySettingsGuards";
 import { SUPPORT_TICKET_CATEGORIES, runSupportTicketSubmit } from "./supportTicketGuards";
-import { validateBranchCreate, validateUserEdit, parseInvoice, calculateBillingKpis, parseSupportChannel, formatPlanPrice, formatQuota, canToggleModule, DESKTOP_BREAKPOINT_PX, trapDrawerFocus } from "./companyAdminGuards";
+import {
+  validateBranchCreate,
+  validateUserEdit,
+  parseInvoice,
+  calculateBillingKpis,
+  parseSupportChannel,
+  formatPlanPrice,
+  formatQuota,
+  canToggleModule,
+  normalizeCompanyDashboardBrands,
+  normalizeTreeBranchMetrics,
+  isOperationalBranchActive,
+  formatSarCompact,
+  DESKTOP_BREAKPOINT_PX,
+  trapDrawerFocus,
+} from "./companyAdminGuards";
 import { NotificationBell } from "../../shared/NotificationBell";
 import { RejectModal } from "../../shared/RejectModal";
 import { ClarifyModal } from "../../shared/ClarifyModal";
@@ -2697,23 +2712,26 @@ export function OpRow({ op, onApprove, onReject, onClarify, onView, expanded, on
 // ═══════════════════════════════════════════════════
 function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
   const { t, dir, lang } = useCLang();
-  const { data: apiDashboard } = useCompanyAdminDashboard();
+  const { data: apiDashboard, isLoading: isDashLoading, isError: isDashError, error: dashError, refetch: refetchDash } = useCompanyAdminDashboard();
   const { data: apiSub } = useCompanySubscription();
   const hasActiveSub = hasActiveSubscription(apiSub);
   // All figures come from GET /company/me/dashboard + /subscription. No static fallback.
-  const apiKpis = (apiDashboard?.kpis ?? {}) as Record<string, number | string>;
+  const apiKpis = (apiDashboard?.kpis ?? {}) as Record<string, number | string | boolean | undefined>;
   const apiTotals = (apiDashboard?.totals ?? {}) as Record<string, number>;
-  const apiBrands = Array.isArray(apiDashboard?.brands) ? apiDashboard!.brands! : [];
-  const totalSalesM = (apiKpis.totalSalesHalalas as number | undefined) != null
-    ? ((apiKpis.totalSalesHalalas as number) / 100)
-    : 0;
-  const totalExpM   = (apiKpis.totalExpensesHalalas as number | undefined) != null
-    ? ((apiKpis.totalExpensesHalalas as number) / 100)
-    : 0;
-  const brandsCount      = apiTotals.brandsCount      ?? apiBrands.length;
-  const restaurantsCount = apiTotals.restaurantsCount ?? apiBrands.reduce((s,b)=>s+(b.restaurantsCount ?? 0),0);
-  const branchesCount    = apiTotals.branchesCount    ?? apiBrands.reduce((s,b)=>s+(b.branchesCount ?? 0),0);
-  const usersCount       = apiTotals.usersCount       ?? 0;
+  const apiBrands = normalizeCompanyDashboardBrands(apiDashboard);
+  const rawTotalSalesH = apiKpis.totalSalesHalalas ?? apiKpis.monthlySalesHalalas;
+  const rawTotalExpH = apiKpis.totalExpensesHalalas ?? apiKpis.monthlyExpensesHalalas;
+  const rawNetProfitH = apiKpis.netProfitHalalas;
+  const totalSalesSar = rawTotalSalesH != null && Number.isFinite(Number(rawTotalSalesH)) ? Number(rawTotalSalesH) / 100 : null;
+  const totalExpSar = rawTotalExpH != null && Number.isFinite(Number(rawTotalExpH)) ? Number(rawTotalExpH) / 100 : null;
+  const netProfitSar = rawNetProfitH != null && Number.isFinite(Number(rawNetProfitH))
+    ? Number(rawNetProfitH) / 100
+    : (totalSalesSar != null && totalExpSar != null ? totalSalesSar - totalExpSar : null);
+  const brandsCount      = apiTotals.brandsCount      ?? (apiDashboard ? apiBrands.length : null);
+  const restaurantsCount = apiTotals.restaurantsCount ?? (apiDashboard ? apiBrands.reduce((s,b)=>s+b.restaurantsCount,0) : null);
+  const branchesCount    = apiTotals.branchesCount    ?? (apiDashboard ? apiBrands.reduce((s,b)=>s+(b.branchesCount ?? 0),0) : null);
+  const activeBranchesCount = apiTotals.activeBranchesCount ?? null;
+  const usersCount       = apiTotals.usersCount       ?? null;
   const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null } | undefined>;
   const brandsMax      = usage.brands      ? usage.brands.max      : undefined;
   const restaurantsMax = usage.restaurants ? usage.restaurants.max : undefined;
@@ -2726,16 +2744,26 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
   const planPrice      = rawPriceHalalas != null ? (Number(rawPriceHalalas) / 100) : null;
   const planCycleSuffix = subCycle === "monthly" ? t("ر.س/شهر","SAR/mo") : subCycle === "annual" ? t("ر.س/سنة","SAR/year") : t("ر.س","SAR");
   const daysRemaining = apiSub?.daysRemaining ?? null;
-  const branchCompletionRate = (apiKpis.branchCompletionRate as number | undefined) ?? 0;
-  const branchesAboveTarget  = (apiKpis.branchesAboveTarget  as number | undefined) ?? 0;
-  const formatCap = (used: number, max: number | null | undefined) =>
-    max === undefined ? `${used} / —` : max === null ? `${used} / ∞` : formatQuota(used, max, lang).label;
+  const branchCompletionRate = apiKpis.branchCompletionRate != null && Number.isFinite(Number(apiKpis.branchCompletionRate)) ? Number(apiKpis.branchCompletionRate) : null;
+  const branchesAboveTarget  = apiKpis.branchesAboveTarget  != null && Number.isFinite(Number(apiKpis.branchesAboveTarget))  ? Number(apiKpis.branchesAboveTarget)  : null;
+  const salesDeltaLabel = apiKpis.hasPriorSalesBaseline === false
+    ? undefined
+    : apiKpis.salesDeltaVsLastMonthPct != null
+      ? `${Number(apiKpis.salesDeltaVsLastMonthPct) > 0 ? "+" : ""}${apiKpis.salesDeltaVsLastMonthPct}%`
+      : undefined;
+  const formatCap = (used: number | null, max: number | null | undefined) => {
+    const usedText = used != null ? used : "—";
+    if (max === undefined) return `${usedText} / —`;
+    if (max === null) return `${usedText} / ∞`;
+    return used != null ? formatQuota(used, max, lang).label : `— / ${max}`;
+  };
   const statItems:[string,string,string,string][] = [
     [t("العلامات","Brands"),       formatCap(brandsCount, brandsMax),"",""],
     [t("المطاعم","Restaurants"),   formatCap(restaurantsCount, restaurantsMax),"",""],
     [t("الفروع","Branches"),        formatCap(branchesCount, branchesMax),"",""],
     [t("المستخدمون","Users"),       formatCap(usersCount, usersMax),"",""],
   ];
+
   return (
     <div className="space-y-5" dir={dir}>
       <div className="flex items-start justify-between flex-wrap gap-3">
@@ -2747,13 +2775,41 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
             ) : (
               <span className="text-amber-600 font-medium">{t("بدون اشتراك نشط", "No active plan")} · </span>
             )}
-            {branchesCount} {t("فرع","branches")} · {brandsCount} {t("علامات تجارية","brands")}
+            {branchesCount ?? "—"} {t("فرع","branches")}
+            {activeBranchesCount != null && <> ({activeBranchesCount} {t("نشط","active")})</>}
+            {" · "}{brandsCount ?? "—"} {t("علامات تجارية","brands")}
           </p>
         </div>
         <button onClick={()=>navigate("ca-subscription")} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 shadow-sm">
           <CreditCard size={14}/> {t("إدارة الاشتراك","Manage Subscription")}
         </button>
       </div>
+      {isDashLoading && !apiDashboard && (
+        <div className="flex items-center justify-center gap-2 py-8 bg-white rounded-xl border border-gray-100 shadow-sm text-center" role="status">
+          <RefreshCw size={18} className="animate-spin text-purple-600" />
+          <p className="text-sm font-semibold text-gray-700">{t("جارٍ تحميل مؤشرات المنشأة…", "Loading company metrics…")}</p>
+        </div>
+      )}
+      {isDashError && !apiDashboard && (
+        <div role="alert" className="p-5 bg-rose-50/70 border border-rose-200 rounded-2xl shadow-sm">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="font-bold text-rose-900 text-sm">{t("تعذر تحميل لوحة المنشأة", "Failed to load company dashboard")}</h3>
+                <p className="text-xs text-rose-600 mt-0.5">{t("لم يتم عرض أي أرقام مالية افتراضية.", "No default financial figures are shown.")}</p>
+              </div>
+            </div>
+            <button onClick={() => refetchDash()} className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              <RefreshCw size={12} />
+              <span>{t("إعادة المحاولة", "Retry")}</span>
+            </button>
+          </div>
+          <p className="mt-3 bg-white/80 border border-rose-100 rounded-xl p-2.5 text-xs font-mono text-rose-800 break-words" dir="ltr">{getErrorMessage(dashError, lang)}</p>
+        </div>
+      )}
       {!hasActiveSub ? (
         <div className="bg-gradient-to-l from-amber-600 to-amber-700 rounded-2xl p-5 text-white shadow-sm" role="status">
           <div className="flex items-center justify-between flex-wrap gap-4">
@@ -2807,29 +2863,28 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <KpiCard label={t("إجمالي المبيعات الشهرية","Monthly Total Sales")} value={`${fmt(Math.round(totalSalesM/1000))}K`} sub={t("ر.س هذا الشهر","SAR this month")} icon={<TrendingUp size={18} className="text-emerald-600"/>} accent="emerald"/>
-        <KpiCard label={t("إجمالي المصروفات","Total Expenses")}            value={`${fmt(Math.round(totalExpM/1000))}K`}   sub={t("ر.س هذا الشهر","SAR this month")} icon={<Wallet size={18} className="text-red-500"/>}      accent="red"/>
-        <KpiCard label={t("صافي الربح","Net Profit")}                       value={`${fmt(Math.round((totalSalesM-totalExpM)/1000))}K`} sub={t("ر.س","SAR")} icon={<BarChart3 size={18} className="text-purple-600"/>} accent="purple"/>
-        <KpiCard label={t("معدل إنجاز الفروع","Branch Completion Rate")}    value={`${branchCompletionRate}%`} sub={t(`${branchesAboveTarget} من ${branchesCount} فرع فوق الهدف`,`${branchesAboveTarget} of ${branchesCount} branches above target`)} icon={<CheckCircle2 size={18} className="text-blue-600"/>} accent="blue"/>
+        <KpiCard label={t("إجمالي المبيعات الشهرية","Monthly Total Sales")} value={formatSarCompact(totalSalesSar, lang)} sub={t("ر.س في الفترة المحددة","SAR in selected period")} delta={salesDeltaLabel} icon={<TrendingUp size={18} className="text-emerald-600"/>} accent="emerald"/>
+        <KpiCard label={t("إجمالي المصروفات","Total Expenses")}            value={formatSarCompact(totalExpSar, lang)}   sub={t("ر.س في الفترة المحددة","SAR in selected period")} icon={<Wallet size={18} className="text-red-500"/>}      accent="red"/>
+        <KpiCard label={t("صافي الربح","Net Profit")}                       value={formatSarCompact(netProfitSar, lang)} sub={t("ر.س (مجموع الفترة — بانتظار الاعتماد المحاسبي)","SAR (period sum — accounting rule open)")} icon={<BarChart3 size={18} className="text-purple-600"/>} accent="purple"/>
+        <KpiCard label={t("معدل إنجاز الفروع","Branch Completion Rate")}    value={branchCompletionRate != null ? `${branchCompletionRate}%` : "—"} sub={branchesAboveTarget != null && branchesCount != null ? t(`${branchesAboveTarget} من ${branchesCount} فرع فوق الهدف`,`${branchesAboveTarget} of ${branchesCount} branches above target`) : t("بيانات الفروع غير متاحة","Branch metrics unavailable")} icon={<CheckCircle2 size={18} className="text-blue-600"/>} accent="blue"/>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
         {apiBrands.length===0 && (
           <div className="col-span-1 md:col-span-3 bg-white rounded-xl border border-gray-100 shadow-sm p-8 text-center text-gray-400 text-sm">{t("لا توجد بيانات علامات تجارية بعد","No brand data yet")}</div>
         )}
         {apiBrands.map(b=>{
-          const sales=(b.monthlySalesHalalas ?? 0)/100;
-          const target=(b.monthlyTargetHalalas ?? 0)/100;
-          const pct=target>0?Math.round((sales/target)*100):0;
-          const color=b.color ?? "#7C3AED";
+          const sales = b.salesSar;
+          const target = b.targetSar;
+          const pct = b.achievementPct;
           return (
             <div key={b.id} className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold" style={{background:color}}>{b.abbr}</div>
-                <div><p className="font-bold text-gray-800 text-sm">{b.name}</p><p className="text-[10px] text-gray-400">{b.branchesCount ?? 0} {t("فروع","branches")}</p></div>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0" style={{background:b.color}}>{b.abbr}</div>
+                <div className="min-w-0"><p className="font-bold text-gray-800 text-sm truncate">{b.name}</p><p className="text-[10px] text-gray-400">{b.branchesCount ?? "—"} {t("فروع","branches")}</p></div>
               </div>
-              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>{t("المبيعات vs الهدف","Sales vs Target")}</span><span>{pct}%</span></div>
-              <div className="w-full h-2 bg-gray-100 rounded-full mb-2"><div className="h-2 rounded-full" style={{width:`${Math.min(100,pct)}%`,background:color}}/></div>
-              <div className="flex justify-between text-[11px]"><span className="text-gray-500">{fmt(sales)} {t("ر.س","SAR")}</span><span className="text-gray-400">{t("هدف:","Target:")} {fmt(target)}</span></div>
+              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>{t("المبيعات vs الهدف","Sales vs Target")}</span><span>{pct != null ? `${pct}%` : "—"}</span></div>
+              <div className="w-full h-2 bg-gray-100 rounded-full mb-2"><div className="h-2 rounded-full" style={{width:`${pct != null ? Math.min(100, pct) : 0}%`,background:b.color}}/></div>
+              <div className="flex justify-between text-[11px] gap-2"><span className="text-gray-500">{sales != null ? `${fmt(sales)} ${t("ر.س","SAR")}` : "—"}</span><span className="text-gray-400">{t("هدف:","Target:")} {target != null ? fmt(target) : "—"}</span></div>
             </div>
           );
         })}
@@ -3364,7 +3419,7 @@ export function CABranches() {
   const [newMgrUserId, setNewMgrUserId] = useState("");
 
   // Brand → restaurant → branch tree driven entirely by GET /company/me/brands.
-  type BTBranch = { id: string; name: string; city: string; mgr: string; mgrUserId?: string; salesM: number; target: number; reviewStatus?: string };
+  type BTBranch = { id: string; name: string; city: string; mgr: string; mgrUserId?: string; salesM: number | null; target: number | null; pctOfTarget: number | null; status?: string; reviewStatus?: string };
   type BTRest = { id: string; name: string; branches: BTBranch[] };
   type BTBrand = { id: string; name: string; abbr: string; color: string; restaurants: BTRest[] };
   const rawBrandsTree = Array.isArray(apiBrandsTree) ? apiBrandsTree : [];
@@ -3372,12 +3427,17 @@ export function CABranches() {
     id: b.id, name: b.name, abbr: b.abbr ?? (b.name ?? "؟").toString().slice(0, 2), color: b.color ?? "#7C3AED",
     restaurants: (Array.isArray(b.restaurants) ? b.restaurants : []).map((r: any): BTRest => ({
       id: r.id, name: r.name,
-      branches: (Array.isArray(r.branches) ? r.branches : []).map((br: any): BTBranch => ({
-        id: br.id, name: br.name, city: br.city ?? "", mgr: br.managerName ?? "—", mgrUserId: br.managerUserId,
-        salesM: (br.monthlySalesHalalas ?? 0) / 100,
-        target: (br.monthlyTargetHalalas ?? 0) / 100,
-        reviewStatus: br.reviewStatus, // T14.1 — pending_review | approved | rejected
-      })),
+      branches: (Array.isArray(r.branches) ? r.branches : []).map((br: any): BTBranch => {
+        const metrics = normalizeTreeBranchMetrics(br);
+        return {
+          id: br.id, name: br.name, city: br.city ?? "", mgr: br.managerName ?? "—", mgrUserId: br.managerUserId,
+          salesM: metrics.salesSar,
+          target: metrics.targetSar,
+          pctOfTarget: metrics.pctOfTarget,
+          status: br.status,
+          reviewStatus: br.reviewStatus, // T14.1 — pending_review | approved | rejected
+        };
+      }),
     })),
   }));
 
@@ -3413,9 +3473,10 @@ export function CABranches() {
 
   const allBranchesTree: BTBranch[] = brandsTree.flatMap(b => b.restaurants.flatMap(r => r.branches));
   const allRestaurantsCount = brandsTree.reduce((sum, b) => sum + b.restaurants.length, 0);
-  const activeBranchesCount = allBranchesTree.filter(b => b.reviewStatus !== "pending_review" && b.reviewStatus !== "rejected").length;
+  const activeBranchesCount = allBranchesTree.filter(b => isOperationalBranchActive(b)).length;
   const pendingCount = allBranchesTree.filter(b => b.reviewStatus === "pending_review").length;
-  const totalSales = allBranchesTree.reduce((s: number, b: any) => s + b.salesM, 0);
+  const numericBranchSales = allBranchesTree.filter(b => b.salesM != null);
+  const totalSales = numericBranchSales.length > 0 ? numericBranchSales.reduce((s: number, b) => s + (b.salesM ?? 0), 0) : null;
 
   const selectedBrand = brandsTree.find(b => b.id === newBranchBrandId);
   const availableRestaurants = selectedBrand?.restaurants ?? [];
@@ -3570,9 +3631,9 @@ export function CABranches() {
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard label={t("العلامات التجارية","Brands")}           value={String(brandsTree.length)} sub={t("تحت إدارة المجموعة","Under group management")} icon={<Star size={18} className="text-amber-600"/>} accent="amber"/>
-        <KpiCard label={t("إجمالي المطاعم","Total Restaurants")}  value={String(brandsTree.reduce((s,b)=>s+b.restaurants.length,0))} sub={t("مطعم","restaurant")} icon={<Home size={18} className="text-blue-600"/>} accent="blue"/>
+        <KpiCard label={t("إجمالي المطاعم","Total Restaurants")}  value={String(allRestaurantsCount)} sub={t("مطعم","restaurant")} icon={<Home size={18} className="text-blue-600"/>} accent="blue"/>
         <KpiCard label={t("الفروع النشطة","Active Branches")}     value={String(activeBranchesCount)} sub={pendingCount>0?`+${pendingCount} ${t("قيد المراجعة","pending")}`:t("فرع","branches")} icon={<Building2 size={18} className="text-emerald-600"/>} accent="emerald"/>
-        <KpiCard label={t("إجمالي مبيعات شهرية","Monthly Sales")} value={`${fmt(Math.round(totalSales/1000))}K`} sub={t("ر.س","SAR")} icon={<TrendingUp size={18} className="text-purple-600"/>} accent="purple"/>
+        <KpiCard label={t("إجمالي مبيعات شهرية","Monthly Sales")} value={formatSarCompact(totalSales, lang)} sub={t("ر.س","SAR")} icon={<TrendingUp size={18} className="text-purple-600"/>} accent="purple"/>
       </div>
       <div className="space-y-3">
         {brandsTree.length===0 && (
@@ -3580,12 +3641,16 @@ export function CABranches() {
             <p>{t("لا توجد علامات تجارية بعد. يرجى التواصل مع إدارة المنصة لإنشاء العلامات التجارية والمطاعم.", "No brands registered yet. Please contact Platform Administration to create brands and restaurants.")}</p>
           </div>
         )}
-        {brandsTree.map(brand=>(
+        {brandsTree.map(brand=>{
+          const brandBranches = brand.restaurants.flatMap(r => r.branches);
+          const brandNumericSales = brandBranches.filter(b => b.salesM != null);
+          const brandSalesSum = brandNumericSales.length > 0 ? brandNumericSales.reduce((s, b) => s + (b.salesM ?? 0), 0) : null;
+          return (
           <div key={brand.id} className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
             <button className="w-full px-5 py-4 flex items-center gap-4 hover:bg-gray-50/50" onClick={()=>setExpandedBrand(expandedBrand===brand.id?"":brand.id)}>
               <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold" style={{background:brand.color}}>{brand.abbr}</div>
-              <div className={`flex-1 ${dir==="rtl"?"text-right":"text-left"}`}><p className="font-bold text-gray-800">{brand.name}</p><p className="text-xs text-gray-400">{brand.restaurants.length} {t("مطاعم","restaurants")} · {brand.restaurants.flatMap((r:any)=>r.branches).length} {t("فروع","branches")}</p></div>
-              <div className={dir==="rtl"?"text-left":"text-right"}><p className="font-mono font-bold text-gray-800 text-sm">{fmt(brand.restaurants.flatMap(r=>r.branches).reduce((s,b)=>s+b.salesM,0))} {t("ر.س","SAR")}</p><p className="text-[10px] text-gray-400">{t("مبيعات شهرية","Monthly sales")}</p></div>
+              <div className={`flex-1 ${dir==="rtl"?"text-right":"text-left"}`}><p className="font-bold text-gray-800">{brand.name}</p><p className="text-xs text-gray-400">{brand.restaurants.length} {t("مطاعم","restaurants")} · {brandBranches.length} {t("فروع","branches")}</p></div>
+              <div className={dir==="rtl"?"text-left":"text-right"}><p className="font-mono font-bold text-gray-800 text-sm">{brandSalesSum != null ? `${fmt(brandSalesSum)} ${t("ر.س","SAR")}` : "—"}</p><p className="text-[10px] text-gray-400">{t("مبيعات شهرية","Monthly sales")}</p></div>
               <ChevronDown size={14} className={`text-gray-400 transition-transform ${expandedBrand===brand.id?"rotate-180":""}`}/>
             </button>
             {expandedBrand===brand.id&&(
@@ -3603,17 +3668,17 @@ export function CABranches() {
                       <p className="text-xs font-bold text-gray-500 mb-2">{rest.name}</p>
                       <div className="space-y-2">
                         {rest.branches.map(br=>{
-                          const pct=br.target>0?Math.round((br.salesM/br.target)*100):0;
+                          const pct = br.pctOfTarget;
                           const pending=br.reviewStatus==="pending_review"||br.reviewStatus==="rejected";
                           return (
-                            <div key={br.id} className={`flex items-center gap-4 px-3 py-2.5 rounded-lg ${pending?"bg-amber-50/40":"bg-gray-50"}`}>
+                            <div key={br.id} className={`flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 px-3 py-2.5 rounded-lg ${pending?"bg-amber-50/40":"bg-gray-50"}`}>
                               <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0" style={{background:pending?"#d1d5db":brand.color}}>{(br.city||br.name||"?")[0]}</div>
-                              <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5"><p className="font-semibold text-gray-700 text-xs truncate">{br.name}</p>{reviewBadge(br.reviewStatus)}</div><p className="text-[10px] text-gray-400">{t("م.الفرع:","Mgr:")} {br.mgr} · {br.city}</p></div>
+                              <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5 flex-wrap"><p className="font-semibold text-gray-700 text-xs truncate">{br.name}</p>{reviewBadge(br.reviewStatus)}{br.status==="inactive"&&!pending&&<Badge className="bg-gray-100 text-gray-500 text-[9px]">{t("غير نشط","Inactive")}</Badge>}</div><p className="text-[10px] text-gray-400">{t("م.الفرع:","Mgr:")} {br.mgr} · {br.city}</p></div>
                               {pending ? (
                                 <span className="text-[10px] text-amber-600 flex-shrink-0">{br.reviewStatus==="rejected"?t("لم يُعتمد","Not approved"):t("بانتظار اعتماد الإدارة","Awaiting admin approval")}</span>
                               ) : (<>
-                                <div className="w-28 flex-shrink-0"><div className="flex justify-between text-[10px] text-gray-400 mb-1"><span>{pct}%</span></div><div className="w-full h-1.5 bg-gray-200 rounded-full"><div className={`h-1.5 rounded-full ${pct>=100?"bg-emerald-500":pct>=80?"bg-blue-500":"bg-amber-500"}`} style={{width:`${Math.min(100,pct)}%`}}/></div></div>
-                                <p className="font-mono font-bold text-gray-700 text-xs flex-shrink-0">{fmt(br.salesM)} {t("ر.س","SAR")}</p>
+                                <div className="w-28 flex-shrink-0"><div className="flex justify-between text-[10px] text-gray-400 mb-1"><span>{pct != null ? `${pct}%` : "—"}</span></div><div className="w-full h-1.5 bg-gray-200 rounded-full"><div className={`h-1.5 rounded-full ${(pct ?? 0)>=100?"bg-emerald-500":(pct ?? 0)>=80?"bg-blue-500":"bg-amber-500"}`} style={{width:`${pct != null ? Math.min(100, pct) : 0}%`}}/></div></div>
+                                <div className="text-xs flex-shrink-0 text-end"><p className="font-mono font-bold text-gray-700">{br.salesM != null ? `${fmt(br.salesM)} ${t("ر.س","SAR")}` : "—"}</p><p className="text-[10px] text-gray-400">{t("الهدف:","Target:")} {br.target != null ? fmt(br.target) : "—"}</p></div>
                                 <button onClick={()=>{ setTransferFor({id:br.id,name:br.name}); setNewMgrUserId(br.mgrUserId ?? ""); }} title={t("نقل مدير الفرع","Transfer manager")} className="p-1.5 rounded-lg text-gray-400 hover:bg-purple-50 hover:text-purple-600 flex-shrink-0"><ArrowLeftRight size={13}/></button>
                               </>)}
                             </div>
@@ -3626,7 +3691,8 @@ export function CABranches() {
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -3709,7 +3775,16 @@ function CAModules() {
 
 function CABilling() {
   const { t, dir } = useCLang();
-  const { data: apiInvoicesPage, isLoading: isInvoicesLoading, isError: isInvoicesError, refetch: refetchInvoices } = useBillingInvoices();
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "open" | "overdue" | "void">("all");
+  const [yearFilter, setYearFilter] = useState<string>("");
+  const activeFilter = {
+    page,
+    pageSize: 20,
+    ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+    ...(yearFilter ? { year: Number(yearFilter) } : {}),
+  };
+  const { data: apiInvoicesPage, isLoading: isInvoicesLoading, isError: isInvoicesError, refetch: refetchInvoices } = useBillingInvoices(activeFilter);
   const { data: billingSummary } = useBillingSummary();
   const exportMut = useExportInvoices();
   const downloadPdfMut = useDownloadInvoicePDF();
@@ -3723,8 +3798,13 @@ function CABilling() {
     ? apiInvoicesPage
     : ((apiInvoicesPage as any)?.data ?? []);
   const invoices = apiInvoices.map((i: any) => parseInvoice(i));
-  const totalCountMeta = (apiInvoicesPage as any)?.meta?.total ?? null;
+  const meta = (apiInvoicesPage as any)?.meta ?? {};
+  const totalCountMeta = meta.total ?? null;
+  const totalPages = Math.max(1, Number(meta.totalPages ?? meta.lastPage ?? 1));
+  const currentPage = Number(meta.page ?? meta.currentPage ?? page);
   const kpis = calculateBillingKpis(invoices, billingSummary, totalCountMeta);
+  const currentYear = new Date().getFullYear();
+  const yearOptions = [currentYear, currentYear - 1, currentYear - 2];
 
   const renderStatusBadge = (status: string) => {
     switch (status) {
@@ -3744,7 +3824,7 @@ function CABilling() {
   return (
     <div className="space-y-5" dir={dir}>
       <div><h2 className="text-xl font-bold text-gray-800">{t("الفواتير والمدفوعات","Invoices & Payments")}</h2></div>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <KpiCard
           label={t("إجمالي المدفوع","Total Paid")}
           value={fmt(kpis.totalPaid)}
@@ -3788,14 +3868,40 @@ function CABilling() {
         />
       </div>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between flex-wrap gap-3">
           <h3 className="font-bold text-gray-900 text-sm">{t("سجل الفواتير","Invoice History")}</h3>
-          <button
-            onClick={() => exportMut.mutate({}, { onSuccess: (res) => res?.jobId && setExportJobId(res.jobId) })}
-            disabled={Boolean(exportJobId) || invoices.length === 0}
-            className="text-xs text-emerald-700 font-semibold flex items-center gap-1 hover:text-emerald-800 transition-colors disabled:opacity-50">
-            <Download size={11}/> {exportJobId ? t("جاري التحضير...","Preparing...") : t("تصدير","Export")}
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              aria-label={t("تصفية حسب الحالة","Filter by status")}
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value as any); setPage(1); }}
+              className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-700 outline-none focus:border-purple-400"
+            >
+              <option value="all">{t("كل الحالات","All statuses")}</option>
+              <option value="paid">{t("مدفوعة","Paid")}</option>
+              <option value="open">{t("معلقة","Open")}</option>
+              <option value="overdue">{t("متأخرة","Overdue")}</option>
+              <option value="void">{t("ملغاة","Void")}</option>
+            </select>
+            <select
+              aria-label={t("تصفية حسب السنة","Filter by year")}
+              value={yearFilter}
+              onChange={(e) => { setYearFilter(e.target.value); setPage(1); }}
+              className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-700 outline-none focus:border-purple-400"
+            >
+              <option value="">{t("كل السنوات","All years")}</option>
+              {yearOptions.map(y => <option key={y} value={String(y)}>{y}</option>)}
+            </select>
+            <button
+              onClick={() => exportMut.mutate({
+                ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+                ...(yearFilter ? { year: Number(yearFilter) } : {}),
+              }, { onSuccess: (res) => res?.jobId && setExportJobId(res.jobId) })}
+              disabled={Boolean(exportJobId) || invoices.length === 0}
+              className="text-xs text-emerald-700 font-semibold flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 transition-colors disabled:opacity-50">
+              <Download size={11}/> {exportJobId ? t("جاري التحضير...","Preparing...") : t("تصدير","Export")}
+            </button>
+          </div>
         </div>
 
         {isInvoicesLoading ? (
@@ -3816,7 +3922,7 @@ function CABilling() {
           </div>
         ) : (
           invoices.map((inv) => (
-            <div key={inv.id} className="px-5 py-4 flex items-center gap-4 border-b border-gray-50 last:border-0">
+            <div key={inv.id} className="px-5 py-4 flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 border-b border-gray-50 last:border-0">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center flex-shrink-0">
                 <FileText size={16} className="text-emerald-600"/>
               </div>
@@ -3836,6 +3942,31 @@ function CABilling() {
               </button>
             </div>
           ))
+        )}
+        {!isInvoicesLoading && !isInvoicesError && totalPages > 1 && (
+          <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/60 flex items-center justify-between flex-wrap gap-2">
+            <span className="text-xs text-gray-500">
+              {t(`صفحة ${currentPage} من ${totalPages} (الإجمالي: ${kpis.totalCount})`, `Page ${currentPage} of ${totalPages} (Total: ${kpis.totalCount})`)}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+              >
+                {t("السابق", "Previous")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+              >
+                {t("التالي", "Next")}
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>

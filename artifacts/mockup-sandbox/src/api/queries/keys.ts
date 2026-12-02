@@ -420,6 +420,7 @@ export interface CompanyUsersFilter {
 
 export interface BillingInvoicesFilter {
   status?: "paid" | "open" | "overdue" | "void" | "all";
+  year?: number;
   dateFrom?: string;
   dateTo?: string;
   page?: number;

@@ -75,6 +75,22 @@ export function useBillingSummary() {
   });
 }
 
+function buildBillingFilterParams(
+  filter: BillingInvoicesFilter = {},
+  includePagination = true,
+): Record<string, string | number> {
+  const params: Record<string, string | number> = {};
+  if (filter.status && filter.status !== "all") params.status = filter.status;
+  if (filter.year) params.year = filter.year;
+  if (filter.dateFrom) params.dateFrom = filter.dateFrom;
+  if (filter.dateTo) params.dateTo = filter.dateTo;
+  if (includePagination) {
+    if (filter.page) params.page = filter.page;
+    if (filter.pageSize) params.pageSize = filter.pageSize;
+  }
+  return params;
+}
+
 // ─── Invoices ────────────────────────────────────────────────────────────────
 export function useBillingInvoices(filter: BillingInvoicesFilter = {}) {
   return useQuery({
@@ -82,7 +98,7 @@ export function useBillingInvoices(filter: BillingInvoicesFilter = {}) {
     queryFn: async () => {
       const res = await api.get<Page<BillingInvoice>>(
         "/company/me/billing/invoices",
-        { params: filter },
+        { params: buildBillingFilterParams(filter, true) },
       );
       return res.data;
     },
@@ -125,7 +141,7 @@ export function useExportInvoices() {
     mutationFn: async (filter: BillingInvoicesFilter = {}) => {
       const res = await api.get<{ jobId: string; status: string }>(
         "/company/me/billing/invoices/export",
-        { params: filter },
+        { params: buildBillingFilterParams(filter, false) },
       );
       return res.data;
     },
