@@ -365,14 +365,28 @@ export function formatQuota(
   max: number | null | undefined,
   lang: "ar" | "en" = "ar"
 ): { label: string; percentage: number; isUnlimited: boolean } {
-  if (max == null || max === -1) {
+  if (max === undefined) {
+    return {
+      label: `${used} / —`,
+      percentage: 0,
+      isUnlimited: false,
+    };
+  }
+  if (max === null || max === -1) {
     return {
       label: `${used} / ∞`,
       percentage: 0,
       isUnlimited: true,
     };
   }
-  if (max <= 0) {
+  if (max === 0) {
+    return {
+      label: `${used} / 0`,
+      percentage: 0,
+      isUnlimited: false,
+    };
+  }
+  if (max < 0) {
     return {
       label: `${used} / —`,
       percentage: 0,
