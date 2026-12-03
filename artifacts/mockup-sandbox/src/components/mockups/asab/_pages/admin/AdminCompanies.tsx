@@ -53,12 +53,22 @@ export function AdminCompanies({ navigate }: PageProps) {
   const upgradeMut = useUpgradeAdminCompany();
   const createCompanyMut = useCreateAdminCompany();
   const resetCompanyPwdMut = useResetCompanyAdminPassword();
-  const [coForm, setCoForm] = useState({ name: "", contactName: "", adminEmail: "", phone: "", city: "", plan: "Professional" as CompanyPlan });
+  const [coForm, setCoForm] = useState({ name: "", contactName: "", adminEmail: "", contactEmail: "", phone: "", city: "", plan: "Professional" as CompanyPlan });
   const submitCompany = () => {
     if (!coForm.name.trim() || !coForm.adminEmail.trim()) return;
+    const contactEmailTrimmed = coForm.contactEmail.trim();
     createCompanyMut.mutate(
-      { name: coForm.name, contactName: coForm.contactName, contactEmail: coForm.adminEmail, contactPhone: coForm.phone, city: coForm.city, plan: coForm.plan, modules: [], adminEmail: coForm.adminEmail } as any,
-      { onSuccess: () => { setShowAdd(false); setCoForm({ name: "", contactName: "", adminEmail: "", phone: "", city: "", plan: "Professional" }); } },
+      {
+        name: coForm.name.trim(),
+        contactName: coForm.contactName.trim(),
+        ...(contactEmailTrimmed ? { contactEmail: contactEmailTrimmed } : {}),
+        contactPhone: coForm.phone.trim(),
+        city: coForm.city.trim(),
+        plan: coForm.plan,
+        modules: [],
+        adminEmail: coForm.adminEmail.trim(),
+      } as any,
+      { onSuccess: () => { setShowAdd(false); setCoForm({ name: "", contactName: "", adminEmail: "", contactEmail: "", phone: "", city: "", plan: "Professional" }); } },
     );
   };
   const { t, dir, lang } = useLang();
@@ -405,6 +415,7 @@ export function AdminCompanies({ navigate }: PageProps) {
                 <div><label className="text-xs font-semibold text-gray-600 block mb-1">{t("اسم المسؤول", "Contact Name")}</label><input value={coForm.contactName} onChange={e => setCoForm(f => ({ ...f, contactName: e.target.value }))} className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:border-purple-400 outline-none" /></div>
                 <div><label className="text-xs font-semibold text-gray-600 block mb-1">{t("المدينة", "City")}</label><input value={coForm.city} onChange={e => setCoForm(f => ({ ...f, city: e.target.value }))} className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:border-purple-400 outline-none" /></div>
                 <div><label className="text-xs font-semibold text-gray-600 block mb-1">{t("البريد الإلكتروني (أدمن الشركة)", "Email (Company Admin)")}</label><input value={coForm.adminEmail} onChange={e => setCoForm(f => ({ ...f, adminEmail: e.target.value }))} dir="ltr" placeholder="admin@company.sa" className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:border-purple-400 outline-none" /></div>
+                <div><label className="text-xs font-semibold text-gray-600 block mb-1">{t("بريد التواصل (اختياري)", "Contact Email (Optional)")}</label><input value={coForm.contactEmail} onChange={e => setCoForm(f => ({ ...f, contactEmail: e.target.value }))} dir="ltr" placeholder="contact@company.sa" className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:border-purple-400 outline-none" /></div>
                 <div><label className="text-xs font-semibold text-gray-600 block mb-1">{t("رقم الجوال", "Mobile Number")}</label><input value={coForm.phone} onChange={e => setCoForm(f => ({ ...f, phone: e.target.value }))} dir="ltr" className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:border-purple-400 outline-none" /></div>
               </div>
               <div>
