@@ -286,7 +286,7 @@ export function AdminCompanies({ navigate }: PageProps) {
                   <p className="text-xs text-gray-500 mt-0.5" dir="ltr">{selected.adminEmail}</p>
                   <div className="flex gap-1.5 mt-2">
                     <button onClick={() => { if (selected.id && window.confirm(t("إعادة تعيين كلمة مرور أدمن الشركة؟ سيتم إرسالها بالبريد.", "Reset company admin password? It will be emailed."))) resetCompanyPwdMut.mutate({ id: selected.id }); }} className="px-2 py-1 rounded-lg bg-purple-50 border border-purple-200 text-purple-700 text-[10px] font-bold hover:bg-purple-100">{t("إعادة تعيين كلمة المرور", "Reset Password")}</button>
-                    <button className="px-2 py-1 rounded-lg bg-gray-100 text-gray-600 text-[10px] font-bold hover:bg-gray-200">{t("تسجيل الدخول باسمهم", "Login as Them")}</button>
+                    <button type="button" disabled title={t("تسجيل الدخول باسم الشركة معلّق بقرار سياسة", "Login as company is held by policy")} className="px-2 py-1 rounded-lg bg-gray-100 text-gray-400 text-[10px] font-bold cursor-not-allowed opacity-60">{t("تسجيل الدخول باسمهم", "Login as Them")}</button>
                   </div>
                 </div>
               </div>
