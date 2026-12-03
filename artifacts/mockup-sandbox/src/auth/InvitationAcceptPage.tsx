@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../api/client";
@@ -8,30 +8,16 @@ import type { LoginResponse } from "../api/types";
 
 interface Props {
   onDone: () => void;
+  token: string;
 }
 
 interface AcceptResponse extends LoginResponse {}
 
-/** Reads the invitation token from the current URL hash (`#/accept-invitation/{token}`). */
-function readTokenFromHash(): string {
-  const h = window.location.hash || "";
-  const m = h.match(/^#\/accept-invitation\/([^/?#]+)/);
-  return m ? decodeURIComponent(m[1]) : "";
-}
-
-export function InvitationAcceptPage({ onDone }: Props) {
-  const [token, setToken] = useState<string>(() => readTokenFromHash());
+export function InvitationAcceptPage({ onDone, token }: Props) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  // Track external hash changes (e.g. user clicks a different invite link).
-  useEffect(() => {
-    const handler = () => setToken(readTokenFromHash());
-    window.addEventListener("hashchange", handler);
-    return () => window.removeEventListener("hashchange", handler);
-  }, []);
 
   const mut = useMutation({
     mutationFn: async () => {
