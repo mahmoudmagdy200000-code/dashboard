@@ -92,19 +92,23 @@ export function useCreateAdminCompany() {
     mutationFn: async (body: Partial<AdminCompany> & {
       name: string;
       contactName: string;
-      contactEmail: string;
+      contactEmail?: string;
       contactPhone: string;
       city: string;
       plan: "Basic" | "Professional" | "Enterprise";
       modules: string[];
       adminEmail: string;
     }) => {
-      const res = await api.post<AdminCompany>("/admin/companies", body);
+      const res = await api.post<AdminCompany & { emailSent?: boolean | null }>("/admin/companies", body);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: ["platform", "admin", "companies"] });
-      toast.success("تم إنشاء الشركة");
+      if (created?.emailSent === false) {
+        toast.warning("تم إنشاء الشركة ولكن لم يُرسل بريد الترحيب — أعد تعيين كلمة المرور يدوياً");
+      } else {
+        toast.success("تم إنشاء الشركة");
+      }
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),
   });
