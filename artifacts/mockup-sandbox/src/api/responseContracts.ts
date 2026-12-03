@@ -130,7 +130,9 @@ export function parseSubscriptionResponse(payload: unknown): (Subscription & Rec
     planName,
     planNameAr: p?.nameAr,
     planNameEn: p?.nameEn,
-    status: s.status ?? "unknown",
+    status: typeof s.status === "string" && s.status.toLowerCase().trim() === "trial"
+      ? "trialing"
+      : (s.status ?? "unknown"),
     billingCycle: s.billingCycle ?? s.billing_cycle ?? "annual",
     currentPeriodStart: s.currentPeriodStart ?? s.current_period_start,
     currentPeriodEnd: s.currentPeriodEnd ?? s.current_period_end ?? "",
@@ -156,7 +158,7 @@ export function hasActiveSubscription(sub: unknown): boolean {
   const s = sub as Record<string, any>;
   if (!s.id || typeof s.id !== "string" || s.id.trim() === "") return false;
   const status = typeof s.status === "string" ? s.status.toLowerCase().trim() : "";
-  return status === "active" || status === "trialing";
+  return status === "active" || status === "trial" || status === "trialing";
 }
 
 /**
