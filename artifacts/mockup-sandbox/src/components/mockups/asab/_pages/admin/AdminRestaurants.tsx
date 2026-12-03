@@ -92,7 +92,7 @@ const BRANDS_DATA = [
   },
 ];
 
-export function AdminRestaurants({ }: PageProps) {
+export function AdminRestaurants({ navigate }: PageProps) {
   const { data: brandsApi } = useAdminBrands();
   useAdminRestaurantSubscriptions();
   const renewSubMut = useRenewSubscription();
@@ -1014,8 +1014,8 @@ export function AdminRestaurants({ }: PageProps) {
                                           <p className="text-[10px] text-gray-400">{br.manager}</p>
                                         </div>
                                         <div className="flex items-center gap-1">
-                                          <button className="p-1 rounded hover:bg-gray-100 text-gray-300 hover:text-gray-500"><Edit2 size={10} /></button>
-                                          <button className="p-1 rounded hover:bg-gray-100 text-gray-300 hover:text-gray-500"><Users size={10} /></button>
+                                          <button type="button" disabled aria-label={t("تعديل الفرع غير متاح هنا", "Branch edit unavailable here")} title={t("تعديل الفرع غير متاح في هذه القائمة", "Branch edit unavailable in this menu")} className="p-1 rounded text-gray-300 cursor-not-allowed opacity-60"><Edit2 size={10} /></button>
+                                          <button type="button" onClick={() => navigate("admin-users")} aria-label={t("إدارة المستخدمين", "Manage Users")} title={t("إدارة المستخدمين", "Manage Users")} className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600"><Users size={10} /></button>
                                         </div>
                                       </div>
                                     ))}
