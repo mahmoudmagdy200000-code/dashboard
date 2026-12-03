@@ -11,6 +11,7 @@ import {
   formatQuota,
   attemptChatSend,
   canToggleModule,
+  normalizeCompanyModuleInPlan,
   normalizeCompanyDashboardBrands,
   normalizeTreeBranchMetrics,
   isOperationalBranchActive,
@@ -273,6 +274,19 @@ test("CA-F16 / CA-F22: canToggleModule allows toggle only if module is in plan a
   assert.equal(canToggleModule(false, true), false);
   // In plan and idle (allowed)
   assert.equal(canToggleModule(true, false), true);
+});
+
+test("P16 CA-23 / A3-05-A: normalizeCompanyModuleInPlan maps backend isInPlan to UI inPlan", () => {
+  const fromBackendTrue = normalizeCompanyModuleInPlan({ moduleKey: "sales", isActive: false, isInPlan: true });
+  assert.equal(fromBackendTrue.inPlan, true);
+  assert.equal(canToggleModule(fromBackendTrue.inPlan, false), true);
+
+  const fromBackendFalse = normalizeCompanyModuleInPlan({ moduleKey: "assets", isActive: false, isInPlan: false });
+  assert.equal(fromBackendFalse.inPlan, false);
+  assert.equal(canToggleModule(fromBackendFalse.inPlan, false), false);
+
+  const alreadyInPlan = normalizeCompanyModuleInPlan({ moduleKey: "cash", isActive: true, inPlan: true });
+  assert.equal(alreadyInPlan.inPlan, true);
 });
 
 test("CA-REV-05: trapDrawerFocus and breakpoint constants ensure accessible focus loop and resize safety", () => {

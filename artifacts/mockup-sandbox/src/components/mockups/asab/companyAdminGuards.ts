@@ -439,6 +439,15 @@ export function canToggleModule(inPlan: boolean, isPending: boolean): boolean {
   return inPlan && !isPending;
 }
 
+export function normalizeCompanyModuleInPlan<T extends { inPlan?: boolean; isInPlan?: boolean }>(
+  m: T,
+): Omit<T, "inPlan"> & { inPlan: boolean } {
+  return {
+    ...m,
+    inPlan: Boolean(m.inPlan ?? m.isInPlan),
+  };
+}
+
 // ─── P20: Company Dashboard, Branch Tree & SAR Formatting Contracts ──────────
 export interface NormalizedDashboardBrand {
   id: string;

@@ -14,6 +14,7 @@ import {
   parseInvitationsResponse,
   safeArray,
 } from "../responseContracts";
+import { normalizeCompanyModuleInPlan } from "../../components/mockups/asab/companyAdminGuards";
 
 // ─── Types (sensible defaults — backend may add more fields) ─────────────────
 export interface CompanyDashboardBrandItem {
@@ -724,12 +725,19 @@ export function useTransferBranchManager() {
 }
 
 // ─── Modules toggle ──────────────────────────────────────────────────────────
+export function normalizeCompanyModules(raw: unknown): CompanyModule[] {
+  return safeArray<CompanyModule & { isInPlan?: boolean }>(
+    raw,
+    "GET /company/me/modules",
+  ).map(normalizeCompanyModuleInPlan);
+}
+
 export function useCompanyModules() {
   return useQuery({
     queryKey: queryKeys.companyModules,
     queryFn: async () => {
       const res = await api.get<unknown>("/company/me/modules");
-      return safeArray<CompanyModule>(res.data, "GET /company/me/modules");
+      return normalizeCompanyModules(res.data);
     },
   });
 }
