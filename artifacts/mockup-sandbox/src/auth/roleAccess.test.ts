@@ -481,11 +481,12 @@ test("actual App route boundary blocks a dashboard mount before its mocked query
     "React","useAuth","useState","useRef","useEffect","ensureAuthStyles","getPreviewPath",
     "canOpenDashboard","readEntrySelection","preferredDashboard","chooseGrantedRole","financialAccessFingerprint",
     "prototypeRoles","companyRoles","window","SubscriptionExpiredBanner","PreviewRenderer","discoveredModules",
+    "readCurrentInvitationLink",
     compiled + "\nreturn App;",
   )(React,()=>({user:current,initializing:false,financialTransition,logout:async()=>{}}),
     React.useState,React.useRef,React.useEffect,()=>{},()=>path,
     canOpenDashboard,()=>null,preferredDashboard,chooseGrantedRole,financialAccessFingerprint,
-    prototypeRoles,companyRoles,window,()=>null,PreviewRenderer,{}) as React.ComponentType;
+    prototypeRoles,companyRoles,window,()=>null,PreviewRenderer,{},()=>null) as React.ComponentType;
   assert.match(renderToStaticMarkup(React.createElement(App)),/ليس لديك صلاحية/);
   assert.deepEqual(requests,[],"an admin-only direct URL mounts no accountant dashboard");
   current = companyAdmin;
@@ -1251,7 +1252,7 @@ test("Branch Manager routing, stale EntrySelection fallback, default landing on 
       "React", "useAuth", "useState", "useRef", "useEffect", "ensureAuthStyles", "getPreviewPath",
       "canOpenDashboard", "readEntrySelection", "preferredDashboard", "chooseGrantedRole", "financialAccessFingerprint",
       "prototypeRoles", "companyRoles", "window", "SubscriptionExpiredBanner", "PreviewRenderer", "discoveredModules",
-      "ASABLanding",
+      "ASABLanding", "readCurrentInvitationLink",
       compiledApp + "\nreturn App;",
     )(
       React,
@@ -1276,6 +1277,7 @@ test("Branch Manager routing, stale EntrySelection fallback, default landing on 
       },
       {},
       () => React.createElement("div", null, "landing"),
+      () => null,
     ) as React.ComponentType;
     const firstHtml = renderToStaticMarkup(React.createElement(App));
     for (const eff of effects) eff();

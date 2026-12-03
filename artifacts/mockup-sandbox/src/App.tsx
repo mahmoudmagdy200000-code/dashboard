@@ -11,6 +11,7 @@ import { useAuth } from "./auth/AuthContext";
 import type { MeResponse } from "./api/types";
 import { OnboardingWizard } from "./auth/OnboardingWizard";
 import { InvitationAcceptPage } from "./auth/InvitationAcceptPage";
+import { readInvitationLink } from "./auth/invitationLink";
 import { SubscriptionExpiredBanner } from "./components/shared/SubscriptionExpiredBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ChangePasswordModal } from "./auth/ChangePasswordModal";
@@ -94,6 +95,10 @@ function PreviewRenderer({
 
 function getBasePath(): string {
   return (import.meta.env?.BASE_URL ?? "/").replace(/\/$/, "");
+}
+
+function readCurrentInvitationLink() {
+  return readInvitationLink(window.location.href, getBasePath());
 }
 
 // Returns true when running as deployed static site (BASE_PATH = /)
@@ -266,20 +271,33 @@ function ASABLanding({ onLogout, user }: { onLogout: () => void; user: MeRespons
 function App() {
   const { user, initializing, financialTransition, logout } = useAuth();
   const [, forceUpdate] = useState(0);
+  const [invitation, setInvitation] = useState(readCurrentInvitationLink);
   // True once the post-login auto-redirect has run — so a later Back to root shows
   // the dashboard picker instead of getting stuck on the "opening…" loader.
   const redirectHandledRef = useRef(false);
   ensureAuthStyles();
 
   useEffect(() => {
-    const onHashChange = () => forceUpdate((n) => n + 1);
-    window.addEventListener("hashchange", onHashChange);
-    window.addEventListener("popstate", onHashChange);
+    const onLocationChange = (event: Event) => {
+      // A queued hash event can refer to a URL already replaced by invite cleanup.
+      if (event instanceof HashChangeEvent && event.newURL !== window.location.href) return;
+      setInvitation(readCurrentInvitationLink());
+      forceUpdate((n) => n + 1);
+    };
+    window.addEventListener("hashchange", onLocationChange);
+    window.addEventListener("popstate", onLocationChange);
     return () => {
-      window.removeEventListener("hashchange", onHashChange);
-      window.removeEventListener("popstate", onHashChange);
+      window.removeEventListener("hashchange", onLocationChange);
+      window.removeEventListener("popstate", onLocationChange);
     };
   }, []);
+
+  useEffect(() => {
+    // Keep the invitation in component state while removing its URL entry.
+    if (invitation && window.location.href === invitation.sourceHref) {
+      window.history.replaceState(window.history.state, "", invitation.cleanHref);
+    }
+  }, [invitation]);
 
   // Reset the one-shot redirect guard on logout so the next login redirects afresh.
   useEffect(() => {
@@ -333,8 +351,13 @@ function App() {
   if (!user && hash.startsWith("#/onboarding")) {
     return <OnboardingWizard onDone={() => (window.location.hash = "#/login")} />;
   }
-  if (!user && hash.startsWith("#/accept-invitation/")) {
-    return <InvitationAcceptPage onDone={() => (window.location.hash = "#/")} />;
+  if (!user && typeof invitation?.token === "string") {
+    return (
+      <InvitationAcceptPage
+        token={invitation.token}
+        onDone={() => (window.location.hash = "#/")}
+      />
+    );
   }
 
   if (!user) {
