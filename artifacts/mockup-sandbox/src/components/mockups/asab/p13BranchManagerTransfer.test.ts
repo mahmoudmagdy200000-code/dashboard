@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { parseUsersResponse } from "../../../api/responseContracts";
+import { parseUsersResponse } from "../../../api/responseContracts.ts";
 
 const ASAB_DIR = path.resolve(
   "artifacts/mockup-sandbox/src/components/mockups/asab",
