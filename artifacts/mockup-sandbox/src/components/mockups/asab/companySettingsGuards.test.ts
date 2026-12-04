@@ -232,3 +232,14 @@ test("runCompanySettingsSave handles Network Failure gracefully", async () => {
   assert.equal(result.success, false);
   assert.equal(lock.current, false, "Lock must be released on network failure");
 });
+
+test("company purchase tolerance converts percentage and SAR to exact minor units", () => {
+  const initial = initialCompanySettingsState({ name: "Company", purchaseTolerance: {
+    percentageBasisPoints: 500, capHalalas: 10000, revision: 3,
+  } });
+  assert.deepEqual(initial.purchaseTolerance, { percentage: "5.00", capSar: "100.00" });
+  const result = validateCompanySettings({ ...initial, purchaseTolerance: { percentage: "3.75", capSar: "49.99" } });
+  assert.deepEqual(result.payload?.purchaseTolerance, { percentageBasisPoints: 375, capHalalas: 4999 });
+  assert.equal(validateCompanySettings({ ...initial, purchaseTolerance: { percentage: "101", capSar: "49.99" } }).valid, false);
+  assert.equal(validateCompanySettings({ ...initial, purchaseTolerance: { percentage: "5", capSar: "49.991" } }).valid, false);
+});

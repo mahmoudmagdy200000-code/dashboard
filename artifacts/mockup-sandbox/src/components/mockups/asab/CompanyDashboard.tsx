@@ -4258,6 +4258,40 @@ function CASettings() {
             />
           </div>
         </div>
+        {formData.purchaseTolerance && (
+          <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-gray-100 pt-3">
+            <legend className="text-sm font-bold text-gray-800">
+              {t("حد اعتماد فروق المشتريات قبل الضريبة", "Pre-tax purchase variance tolerance")}
+            </legend>
+            <label className="text-xs font-semibold text-gray-600">
+              {t("نسبة قيمة السطر (%)", "Line value percentage (%)")}
+              <input
+                type="number" min={0} max={100} step="0.01"
+                value={formData.purchaseTolerance.percentage}
+                disabled={updateSettingsMut.isPending}
+                onChange={(e) => setFormData((prev) => prev.purchaseTolerance ? ({
+                  ...prev, purchaseTolerance: { ...prev.purchaseTolerance, percentage: e.target.value },
+                }) : prev)}
+                className="mt-1 block w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5"
+              />
+            </label>
+            <label className="text-xs font-semibold text-gray-600">
+              {t("السقف بالريال لكل سطر", "SAR cap per line")}
+              <input
+                type="number" min={0} step="0.01"
+                value={formData.purchaseTolerance.capSar}
+                disabled={updateSettingsMut.isPending}
+                onChange={(e) => setFormData((prev) => prev.purchaseTolerance ? ({
+                  ...prev, purchaseTolerance: { ...prev.purchaseTolerance, capSar: e.target.value },
+                }) : prev)}
+                className="mt-1 block w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5"
+              />
+            </label>
+            <p className="sm:col-span-2 text-xs text-gray-500">
+              {t("يعتمد مدير الفرع حتى الحد الأقل بين النسبة والسقف.", "The branch manager can approve up to the lower of the percentage limit and the cap.")}
+            </p>
+          </fieldset>
+        )}
         <div className="flex justify-end">
           <button
             onClick={handleSave}
