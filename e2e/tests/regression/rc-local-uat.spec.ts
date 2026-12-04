@@ -23,7 +23,7 @@ const UAT_NEW_PASSWORD = requireEnv('UAT_NEW_PASSWORD');
 const SYSADMIN_EMAIL = process.env.UAT_SYSADMIN_EMAIL ?? 'rc-sysadmin@assab.test';
 
 const REPO_ROOT = path.resolve(__dirname, '../../../../..');
-const HELPER_PHP = path.join(REPO_ROOT, 'scratch', 'rc_uat_helpers.php');
+const HELPER_PHP = path.join(__dirname, '..', '..', 'scripts', 'rc_uat_helpers.php');
 const EVIDENCE_DIR = path.join(REPO_ROOT, 'release_candidate_bundle', 'uat_gate');
 const SHOT_DIR = path.join(EVIDENCE_DIR, 'screenshots');
 const PHP_BIN = process.env.PHP_BIN ?? 'php';
@@ -399,7 +399,18 @@ test.describe('ASSAB V1.3 RC — Targeted Local UAT Closure Gate', () => {
     const opsJson = await opsResp.json();
     const opsList: any[] = opsJson.data ?? [];
     expect(opsList.length).toBeGreaterThan(0);
-    const realOp = opsList[0];
+    const realOp =
+      opsList.find(
+        (op) =>
+          op?.payload?.managerShiftId === dayId ||
+          op?.payload?.legacyShiftId === shiftId ||
+          op?.payload?.pkg6Review?.day_id === dayId ||
+          (Array.isArray(op?.payload?.pkg6Review?.member_shift_ids) &&
+            op.payload.pkg6Review.member_shift_ids.includes(shiftId)),
+      ) ??
+      (() => {
+        throw new Error(`No matching shift operation found for dayId=${dayId}, shiftId=${shiftId}`);
+      })();
     const operationId = realOp.id;
     expect(operationId).toBeTruthy();
 
