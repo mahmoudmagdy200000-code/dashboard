@@ -89,7 +89,7 @@ test.describe('ASSAB V1.3 RC — Targeted Local UAT Closure Gate', () => {
     fs.mkdirSync(SHOT_DIR, { recursive: true });
 
     // 1. Bootstrap base companies + active enterprise subscription + org hierarchy (NO Operation::create!)
-    const boot = runHelper(['bootstrap-companies', UAT_PASSWORD]);
+    const boot = runHelper(['bootstrap-companies']);
     expect(boot.coAId).toBeTruthy();
     expect(boot.coBId).toBeTruthy();
     expect(boot.approvedBranchId).toBeTruthy();
@@ -270,7 +270,7 @@ test.describe('ASSAB V1.3 RC — Targeted Local UAT Closure Gate', () => {
 
     // 4b. Create Cashier -> Assign Shift -> Start Shift
     const cashierEmail = `cashier-gate-${Date.now()}@uat.test`;
-    const cashierCreated = runHelper(['create-cashier', bmEmail, cashierEmail, UAT_PASSWORD]);
+    const cashierCreated = runHelper(['create-cashier', bmEmail, cashierEmail]);
     const cashierId = cashierCreated.cashierId;
     expect(cashierId).toBeTruthy();
 
@@ -459,6 +459,12 @@ test.describe('ASSAB V1.3 RC — Targeted Local UAT Closure Gate', () => {
     });
     expect([409, 422]).toContain(immutableReportEdit.status());
 
+    const immutablePutDailyClose = await request.put(`${API_BASE}/branch-manager/workday/daily-close`, {
+      headers: { Authorization: `Bearer ${bmToken}`, 'Idempotency-Key': crypto.randomUUID() },
+      data: { manager_workday_id: dayId, total_sales: 9999, cash_collected: 9999, final_notes: 'Tamper after final' },
+    });
+    expect([409, 422]).toContain(immutablePutDailyClose.status());
+
     // 4j. Balances Before & After + Custody Settlement Path (Accountant blocked 403, Brand Owner idempotent)
     const custodyBefore = await request.get(`${API_BASE}/company/me/cash-custody`, {
       headers: { Authorization: `Bearer ${accToken}` },
@@ -493,6 +499,24 @@ test.describe('ASSAB V1.3 RC — Targeted Local UAT Closure Gate', () => {
       throw new Error(`settle2 ${settle2.status()}: ${await settle2.text()}`);
     }
 
+    const settleExecBlocked = await request.post(`${API_BASE}/company/me/cash-custody/${boot.custodyId}/settle`, {
+      headers: { Authorization: `Bearer ${boToken}`, 'Idempotency-Key': crypto.randomUUID() },
+      data: { newDepositHalalas: 5000 },
+    });
+    expect(settleExecBlocked.status()).toBe(422);
+
+    const settleExecKey = crypto.randomUUID();
+    const settleExec1 = await request.post(`${API_BASE}/company/me/cash-custody/${boot.custodyId}/settle`, {
+      headers: { Authorization: `Bearer ${boToken}`, 'Idempotency-Key': settleExecKey },
+      data: { newDepositHalalas: 0 },
+    });
+    expect(settleExec1.ok()).toBeTruthy();
+    const settleExec2 = await request.post(`${API_BASE}/company/me/cash-custody/${boot.custodyId}/settle`, {
+      headers: { Authorization: `Bearer ${boToken}`, 'Idempotency-Key': settleExecKey },
+      data: { newDepositHalalas: 0 },
+    });
+    expect(settleExec2.ok()).toBeTruthy();
+
     const dbState = runHelper([
       'verify-state',
       boot.custodyId,
@@ -519,6 +543,7 @@ test.describe('ASSAB V1.3 RC — Targeted Local UAT Closure Gate', () => {
           immutabilityChecks: {
             postFinalApproveStatus: immutableOpEdit.status(),
             postFinalReportResubmitStatus: immutableReportEdit.status(),
+            postFinalPutDailyCloseStatus: immutablePutDailyClose.status(),
           },
           accountantCustodyWriteStatus: settleBlocked.status(),
           dbState,
