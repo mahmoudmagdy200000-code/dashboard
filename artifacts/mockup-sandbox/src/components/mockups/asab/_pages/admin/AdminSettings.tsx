@@ -79,6 +79,14 @@ export function AdminSettings({ }: PageProps) {
           return (
             <Card key={s.section} title={`${s.icon} ${s.title}`}>
               <div className="p-4 space-y-3">
+                {(s.section === "backup" || s.section === "security") && (
+                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                    {t(
+                      "تفضيل محفوظ فقط — التنفيذ التلقائي لهذه السياسة غير مُفعّل حالياً",
+                      "Saved preference only — automated enforcement is not currently active"
+                    )}
+                  </p>
+                )}
                 {s.fields.map((f) => {
                   if (f.type === "int") {
                     const val = Number(sectionVal[f.key] ?? 60);

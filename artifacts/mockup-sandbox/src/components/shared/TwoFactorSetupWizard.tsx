@@ -137,7 +137,7 @@ export function TwoFactorSetupWizard({ open, onClose, t = (ar) => ar }: Props) {
             <p style={{ fontSize: 13, color: "#475569", marginBottom: 14 }}>
               {t("اختر طريقة التحقق:", "Choose a verification method:")}
             </p>
-            {([["totp", "تطبيق المصادقة (Google Authenticator)", "Authenticator app"], ["sms", "رسالة نصية (SMS)", "Text message"]] as const).map(([m, ar, en]) => (
+            {([["totp", "تطبيق المصادقة (Google Authenticator)", "Authenticator app"], ["sms", "رمز عبر الإشعارات / البريد (بديل SMS)", "Notification / Email code (SMS fallback)"]] as const).map(([m, ar, en]) => (
               <button
                 key={m}
                 onClick={() => setMethod(m as TwoFactorMethod)}
