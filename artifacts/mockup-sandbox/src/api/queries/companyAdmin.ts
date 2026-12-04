@@ -11,6 +11,7 @@ import {
   parsePlansResponse,
   parseSubscriptionResponse,
   parseUsersResponse,
+  parseUsersPageResponse,
   parseInvitationsResponse,
   safeArray,
 } from "../responseContracts";
@@ -97,12 +98,14 @@ export interface CompanyUser {
   userId?: string;
   name: string;
   email: string;
+  phone?: string;
   roleKey: string;
   roleLabel?: string;
   branchIds?: string[];
   brandIds?: string[];
+  brandName?: string;
   branchName?: string;
-  status: "active" | "inactive" | "invited";
+  status: "active" | "inactive" | "archived" | "invited";
   lastActiveAt?: string;
 }
 
@@ -357,6 +360,16 @@ export function useCompanyUsers(filter: CompanyUsersFilter = {}) {
     queryFn: async () => {
       const res = await api.get<unknown>("/company/me/users", { params: filter });
       return parseUsersResponse(res.data);
+    },
+  });
+}
+
+export function useCompanyUsersPage(filter: CompanyUsersFilter = {}) {
+  return useQuery({
+    queryKey: [...queryKeys.companyUsers(filter), "page"] as const,
+    queryFn: async () => {
+      const res = await api.get<unknown>("/company/me/users", { params: filter });
+      return parseUsersPageResponse(res.data);
     },
   });
 }

@@ -67,7 +67,7 @@ import {
   useReminders, usePatchReminder, useCreateReminder, useDeleteReminder,
   useReports, useDownloadReport,
   // Company Admin
-  useCompanyAdminDashboard, useCompanyUsers, useToggleCompanyUserStatus, useCreateCompanyInvitation,
+  useCompanyAdminDashboard, useCompanyUsers, useCompanyUsersPage, useToggleCompanyUserStatus, useCreateCompanyInvitation,
   useCompanyBrands, useCreateBranch, useCompanyModules, useToggleCompanyModule,
   useCompanySettings, useUpdateCompanySettings, useUpgradeSubscription, useContactSales,
   useCompanySubscription, useCompanyPlans,
@@ -3100,8 +3100,22 @@ export function CASubscription() {
 
 export function CAUsers() {
   const { t, dir, lang } = useCLang();
-  type U = { id:string;name:string;role:string;branch:string;email:string;status:"active"|"inactive";last:string };
-  const { data: apiUsers = [], isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers } = useCompanyUsers();
+  type UStatus = "active" | "inactive" | "archived" | "invited";
+  type U = { id:string;name:string;role:string;roleKey:string;brand:string;branch:string;email:string;phone?:string;status:UStatus;last:string };
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive" | "archived" | "invited">("");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const { data: usersPage, isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers } = useCompanyUsersPage({
+    search: search.trim() || undefined,
+    roleKey: roleFilter || undefined,
+    status: statusFilter || undefined,
+    page,
+    pageSize,
+  });
+  const apiUsers = usersPage?.items ?? [];
+  const usersMeta = usersPage?.meta ?? { page: 1, pageSize, total: apiUsers.length, totalPages: 1 };
   const { data: apiInvites = [], isLoading: isInvitesLoading, isError: isInvitesError, error: invitesError, refetch: refetchInvites } = useCompanyInvitations();
   const toggleMut = useToggleCompanyUserStatus();
   const inviteMut = useCreateCompanyInvitation();
@@ -3111,17 +3125,20 @@ export function CAUsers() {
   // T14.2 — pending invitations are email-only; no token is exposed by the API.
   const rawInvites = Array.isArray(apiInvites) ? apiInvites : [];
   const pendingInvites = rawInvites.filter(i=>i.status==="pending");
-  const ROLE_AR: Record<string,string> = { head:"رئيس الحسابات", accountant:"محاسب", branch:"مدير فرع", procurement:"مدير مشتريات" };
+  const ROLE_AR: Record<string,string> = { "company-admin":"مدير الشركة", head:"رئيس الحسابات", accountant:"محاسب", branch:"مدير فرع", procurement:"مدير مشتريات" };
   // Driven by GET /company/me/users. No static seed.
   const [localUsers,setLocalUsers]=useState<U[]>([]);
   const rawUsers = Array.isArray(apiUsers) ? apiUsers : [];
   const users: U[] = rawUsers.map((u): U => ({
     id: u.id,
     name: u.name,
-    role: u.roleLabel || u.roleKey,
+    role: u.roleLabel || ROLE_AR[u.roleKey] || u.roleKey,
+    roleKey: u.roleKey,
+    brand: u.brandName || "—",
     branch: u.branchName || "—",
     email: u.email,
-    status: u.status === "active" ? "active" : "inactive",
+    phone: u.phone,
+    status: u.status === "active" ? "active" : u.status === "archived" ? "archived" : u.status === "invited" ? "invited" : "inactive",
     last: u.lastActiveAt || "",
   }));
   const { data: brandLookup = [] } = useLookup("brands");
@@ -3131,7 +3148,6 @@ export function CAUsers() {
 
   // Hooks moved above conditional returns to satisfy React Rules of Hooks (W1-B / R03)
   const [showAdd, setShowAdd] = useState(false);
-  const [search, setSearch] = useState("");
   const [inviteForm, setInviteForm] = useState<{
     name: string;
     email: string;
@@ -3208,18 +3224,43 @@ export function CAUsers() {
       setLocalUsers(p=>p.map(u=>u.id===id?{...u,status:u.status==="active"?"inactive":"active"}:u));
     }
   };
-  const shown=users.filter(u=>!search||u.name.includes(search)||u.role.includes(search));
-  const RB:Record<string,string>={"رئيس الحسابات":"bg-blue-50 text-blue-700 border border-blue-100","محاسب":"bg-purple-50 text-purple-700 border border-purple-100","مدير فرع":"bg-emerald-50 text-emerald-700 border border-emerald-100","مدير مشتريات":"bg-amber-50 text-amber-700 border border-amber-100"};
+  const shown=users;
+  const totalUsersCount = usersMeta.total ?? users.length;
+  const activeUsersCount = usersMeta.activeCount ?? users.filter(u=>u.status==="active").length;
+  const totalPages = Math.max(1, usersMeta.totalPages ?? 1);
+  const RB:Record<string,string>={"مدير الشركة":"bg-red-50 text-red-700 border border-red-100","رئيس الحسابات":"bg-blue-50 text-blue-700 border border-blue-100","محاسب":"bg-purple-50 text-purple-700 border border-purple-100","مدير فرع":"bg-emerald-50 text-emerald-700 border border-emerald-100","مدير مشتريات":"bg-amber-50 text-amber-700 border border-amber-100"};
   return (
     <div className="space-y-5" dir={dir}>
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-800">{t("إدارة المستخدمين","User Management")}</h2>
-          <p className="text-gray-400 text-sm">{users.filter(u=>u.status==="active").length} {t("نشط","active")} · {users.length} {t("مستخدم","users")}</p>
+          <p className="text-gray-400 text-sm" data-testid="ca-users-totals">{activeUsersCount} {t("نشط","active")} · {totalUsersCount} {t("مستخدم","users")}</p>
         </div>
         <Btn variant="primary" onClick={()=>setShowAdd(true)}><Plus size={13}/> {t("إضافة مستخدم","Add User")}</Btn>
       </div>
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4"><div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2"><Search size={13} className="text-gray-400"/><input aria-label={t("البحث عن المستخدمين بالاسم أو الدور","Search company users by name or role")} value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("بحث...","Search...")} className="flex-1 text-sm outline-none"/></div></div>
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 flex-1 min-w-[180px]">
+            <Search size={13} className="text-gray-400"/>
+            <input aria-label={t("البحث عن المستخدمين بالاسم أو البريد","Search company users by name or email")} value={search} onChange={e=>{ setSearch(e.target.value); setPage(1); }} placeholder={t("بحث بالاسم أو البريد...","Search by name or email...")} className="flex-1 text-sm outline-none"/>
+          </div>
+          <select aria-label={t("تصفية حسب الدور","Filter by role")} value={roleFilter} onChange={e=>{ setRoleFilter(e.target.value); setPage(1); }} className="text-xs border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-700">
+            <option value="">{t("جميع الأدوار","All Roles")}</option>
+            <option value="company-admin">{t("مدير الشركة","Company Admin")}</option>
+            <option value="head">{t("رئيس الحسابات","Head Accountant")}</option>
+            <option value="accountant">{t("محاسب","Accountant")}</option>
+            <option value="branch">{t("مدير فرع","Branch Manager")}</option>
+            <option value="procurement">{t("مدير مشتريات","Procurement Manager")}</option>
+          </select>
+          <select aria-label={t("تصفية حسب الحالة","Filter by status")} value={statusFilter} onChange={e=>{ setStatusFilter(e.target.value as any); setPage(1); }} className="text-xs border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-700">
+            <option value="">{t("جميع الحالات","All Statuses")}</option>
+            <option value="active">{t("نشط","Active")}</option>
+            <option value="inactive">{t("غير نشط","Inactive")}</option>
+            <option value="archived">{t("مؤرشف","Archived")}</option>
+            <option value="invited">{t("مدعو","Invited")}</option>
+          </select>
+        </div>
+      </div>
       {pendingInvites.length>0&&(
         <div className="bg-white rounded-xl border border-amber-100 shadow-sm overflow-hidden">
           <div className="px-5 py-3 bg-amber-50/60 border-b border-amber-100 flex items-center gap-2"><Send size={13} className="text-amber-600"/><span className="text-xs font-bold text-amber-700">{t("دعوات معلّقة","Pending Invitations")} — {pendingInvites.length}</span></div>
@@ -3237,14 +3278,32 @@ export function CAUsers() {
         </div>
       )}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        {shown.map(u=>(
-          <div key={u.id} className="px-5 py-4 flex items-center gap-4 border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
+        {shown.length===0 ? (
+          <div className="p-8 text-center text-sm text-gray-400">{t("لا توجد نتائج مطابقة","No matching users")}</div>
+        ) : shown.map(u=>{
+          const statusBadgeCls = u.status==="active"
+            ? "bg-emerald-50 text-emerald-700"
+            : u.status==="archived"
+              ? "bg-rose-50 text-rose-700"
+              : u.status==="invited"
+                ? "bg-amber-50 text-amber-700"
+                : "bg-gray-100 text-gray-500";
+          const statusLabel = u.status==="active"
+            ? `● ${t("نشط","Active")}`
+            : u.status==="archived"
+              ? `■ ${t("مؤرشف","Archived")}`
+              : u.status==="invited"
+                ? `◷ ${t("مدعو","Invited")}`
+                : `○ ${t("غير نشط","Inactive")}`;
+          return (
+          <div key={u.id} data-testid="ca-user-row" className="px-5 py-4 flex items-center gap-4 border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">{u.name[0]}</div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-gray-800 text-sm">{u.name}</span><Badge className={`${RB[u.role]||"bg-gray-50 text-gray-600"} text-[10px]`}>{u.role}</Badge><span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${u.status==="active"?"bg-emerald-50 text-emerald-700":"bg-gray-100 text-gray-400"}`}>{u.status==="active"?`● ${t("نشط","Active")}`:` ○ ${t("غير نشط","Inactive")}`}</span></div>
-              <div className="flex gap-3 mt-0.5"><p className="text-xs text-gray-400" dir="ltr">{u.email}</p>{u.branch!=="—"&&<span className="text-[10px] text-gray-500">{u.branch}</span>}</div>
+              <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-gray-800 text-sm">{u.name}</span><Badge className={`${RB[u.role]||"bg-gray-50 text-gray-600"} text-[10px]`}>{u.role}</Badge><span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${statusBadgeCls}`}>{statusLabel}</span></div>
+              <div className="flex gap-3 mt-0.5"><p className="text-xs text-gray-400" dir="ltr">{u.email}</p>{u.brand!=="—"&&<span className="text-[10px] text-purple-600">{u.brand}</span>}{u.branch!=="—"&&<span className="text-[10px] text-gray-500">{u.branch}</span>}</div>
             </div>
             <div className="flex gap-1.5">
+              {u.status !== "archived" && (
               <button
                 onClick={()=>toggle(u.id)}
                 disabled={toggleMut.isPending}
@@ -3252,11 +3311,12 @@ export function CAUsers() {
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors disabled:opacity-50 ${u.status==="active"?"bg-gray-50 border-gray-200 text-gray-600 hover:bg-red-50 hover:text-red-600":"bg-emerald-50 border-emerald-200 text-emerald-700"}`}>
                 {u.status==="active"?t("إيقاف","Disable"):t("تفعيل","Enable")}
               </button>
+              )}
               <button
                 onClick={()=>{
                   setEditingUser(u);
                   setEditUserName(u.name);
-                  setEditUserPhone((u as any).phone || "");
+                  setEditUserPhone(u.phone || "");
                   setEditUserError(null);
                 }}
                 aria-label={t("تعديل بيانات المستخدم","Edit user details")}
@@ -3265,7 +3325,17 @@ export function CAUsers() {
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
+        {totalPages > 1 && (
+          <div className="px-5 py-3 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600" data-testid="ca-users-pagination">
+            <span>{t("صفحة","Page")} {page} {t("من","of")} {totalPages} ({totalUsersCount} {t("مستخدم","users")})</span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={page <= 1} onClick={()=>setPage(p=>Math.max(1, p-1))} className="px-3 py-1 rounded-lg border border-gray-200 bg-white disabled:opacity-40">{t("السابق","Previous")}</button>
+              <button type="button" disabled={page >= totalPages} onClick={()=>setPage(p=>Math.min(totalPages, p+1))} className="px-3 py-1 rounded-lg border border-gray-200 bg-white disabled:opacity-40">{t("التالي","Next")}</button>
+            </div>
+          </div>
+        )}
       </div>
       {/* CA-F08: Edit User Modal */}
       {editingUser&&(

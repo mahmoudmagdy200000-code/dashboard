@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
-  useAdminUsers,
+  useAdminUsersPage,
   useAdminDistribution,
   useAdminModules,
   useAdminBrands,
@@ -32,7 +32,29 @@ export function AdminUsers({ navigate, setModal, ops, approveOp, rejectOp, final
   setUsers: (v: any) => void;
 }) {
   const { t, dir, lang } = useLang();
-  const { data: apiUsers } = useAdminUsers();
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive" | "archived">("");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const ROLE_KEY_MAP: Record<string, string> = {
+    "محاسب": "accountant",
+    "رئيس حسابات": "head",
+    "مدير فرع": "branch",
+    "مدير مشتريات": "procurement",
+    "مورد": "supplier",
+    "أدمن": "admin",
+  };
+  const { data: usersPage } = useAdminUsersPage({
+    search: search.trim() || undefined,
+    roleFilter: roleFilter ? (ROLE_KEY_MAP[roleFilter] ?? roleFilter) : undefined,
+    status: statusFilter || undefined,
+    page,
+    pageSize,
+  });
+  const apiUsers = usersPage?.items;
+  const usersMeta = usersPage?.meta ?? { page: 1, pageSize, total: Array.isArray(apiUsers) ? apiUsers.length : users.length, totalPages: 1 };
   const { data: distApi } = useAdminDistribution();
   const { data: modulesLookup } = useAdminModules();
   const { data: brandsTreeApi } = useAdminBrands();
@@ -108,13 +130,10 @@ export function AdminUsers({ navigate, setModal, ops, approveOp, rejectOp, final
     return { brands, restaurants, branches };
   };
   const importFileRef = useRef<HTMLInputElement>(null);
-  const [search, setSearch] = useState("");
   const [resetTarget, setResetTarget] = useState<AdminUserData | null>(null);
   const [resetMode, setResetMode] = useState<"manual" | "email">("email");
   const [resetPassword, setResetPassword] = useState("");
   const [resetPasswordConfirmation, setResetPasswordConfirmation] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [brandFilter, setBrandFilter] = useState("");
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [usersTab, setUsersTab] = useState<"list" | "distribute">("list");
 
@@ -262,11 +281,11 @@ export function AdminUsers({ navigate, setModal, ops, approveOp, rejectOp, final
 
   const allBrands = Array.from(new Set(users.flatMap(u => u.brands)));
   const shown = users.filter(u => {
-    if (search && !u.name.includes(search) && !u.email.includes(search)) return false;
-    if (roleFilter && u.role !== roleFilter) return false;
     if (brandFilter && !u.brands.includes(brandFilter)) return false;
     return true;
   });
+  const totalUsersCount = usersMeta.total ?? users.length;
+  const totalPages = Math.max(1, usersMeta.totalPages ?? 1);
   const deleteUserMut = useDeleteAdminUser();
   const resetPwdMut = useResetAdminUserPassword();
   const closeResetPasswordModal = () => {
@@ -301,7 +320,7 @@ export function AdminUsers({ navigate, setModal, ops, approveOp, rejectOp, final
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-800">{t("إدارة المستخدمين", "User Management")}</h2>
-          <p className="text-gray-400 text-sm mt-0.5">{users.length} {t("مستخدم — متعدد العلامات التجارية والمطاعم", "users — multi-brand & multi-restaurant")}</p>
+          <p className="text-gray-400 text-sm mt-0.5" data-testid="admin-users-totals">{totalUsersCount} {t("مستخدم — متعدد العلامات التجارية والمطاعم", "users — multi-brand & multi-restaurant")}</p>
         </div>
         <div className="flex items-center gap-2">
           <input ref={importFileRef} type="file" accept=".csv" style={{ display: "none" }}
@@ -815,11 +834,17 @@ export function AdminUsers({ navigate, setModal, ops, approveOp, rejectOp, final
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5 border border-gray-200 rounded-lg px-3 py-1.5 bg-white flex-1 sm:flex-initial min-w-[130px]">
               <Search size={13} className="text-gray-400 flex-shrink-0" />
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("بحث بالاسم...", "Search by name...")} className="text-xs outline-none text-gray-600 w-full sm:w-28" />
+              <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder={t("بحث بالاسم...", "Search by name...")} className="text-xs outline-none text-gray-600 w-full sm:w-28" />
             </div>
-            <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 text-gray-600 bg-white flex-1 sm:flex-initial">
+            <select value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(1); }} className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 text-gray-600 bg-white flex-1 sm:flex-initial">
               <option value="">{t("جميع الأدوار", "All Roles")}</option>
               {["محاسب", "رئيس حسابات", "مدير فرع", "مدير مشتريات", "مورد", "أدمن"].map(r => <option key={r}>{r}</option>)}
+            </select>
+            <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value as any); setPage(1); }} className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 text-gray-600 bg-white flex-1 sm:flex-initial" aria-label={t("فلترة الحالة", "Status filter")}>
+              <option value="">{t("جميع الحالات", "All Statuses")}</option>
+              <option value="active">{t("نشط", "Active")}</option>
+              <option value="inactive">{t("غير نشط", "Inactive")}</option>
+              <option value="archived">{t("مؤرشف", "Archived")}</option>
             </select>
             <select value={brandFilter} onChange={e => setBrandFilter(e.target.value)} className="text-xs border border-gray-200 rounded-lg px-3 py-1.5 text-gray-600 bg-white flex-1 sm:flex-initial">
               <option value="">{t("جميع العلامات", "All Brands")}</option>
@@ -843,7 +868,7 @@ export function AdminUsers({ navigate, setModal, ops, approveOp, rejectOp, final
                           <p className="font-semibold text-sm text-gray-800">{u.name}</p>
                           <Badge className={`text-[10px] border ${roleCls[u.role] || "bg-gray-50 text-gray-600 border-gray-200"}`}>{u.role}</Badge>
                           <Badge className={`text-[10px] ${scopeCls[u.scope]}`}>{scopeLabel[u.scope]}</Badge>
-                          <Badge className={u.status === "active" ? "bg-emerald-50 text-emerald-600 text-[10px]" : "bg-gray-50 text-gray-400 text-[10px]"}>{u.status === "active" ? t("نشط", "Active") : t("غير نشط", "Inactive")}</Badge>
+                          <Badge className={u.status === "active" ? "bg-emerald-50 text-emerald-600 text-[10px]" : (u.status as string) === "archived" ? "bg-rose-50 text-rose-700 text-[10px]" : "bg-gray-50 text-gray-400 text-[10px]"}>{u.status === "active" ? t("نشط", "Active") : (u.status as string) === "archived" ? t("مؤرشف", "Archived") : t("غير نشط", "Inactive")}</Badge>
                         </div>
                         <p className="text-xs text-gray-400 mt-0.5">{u.email} · {u.phone}</p>
                       </div>
@@ -920,6 +945,15 @@ export function AdminUsers({ navigate, setModal, ops, approveOp, rejectOp, final
               })}
             </div>
           }
+          {totalPages > 1 && (
+            <div className="px-4 py-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600" data-testid="admin-users-pagination">
+              <span>{t("صفحة", "Page")} {page} {t("من", "of")} {totalPages} ({totalUsersCount} {t("مستخدم", "users")})</span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className="px-3 py-1 rounded-lg border border-gray-200 bg-white disabled:opacity-40">{t("السابق", "Previous")}</button>
+                <button type="button" disabled={page >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} className="px-3 py-1 rounded-lg border border-gray-200 bg-white disabled:opacity-40">{t("التالي", "Next")}</button>
+              </div>
+            </div>
+          )}
         </Card>
       </>)}
       {resetTarget && (
