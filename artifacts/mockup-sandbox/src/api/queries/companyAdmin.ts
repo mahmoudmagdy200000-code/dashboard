@@ -164,7 +164,14 @@ export interface CompanyModule {
   descEn?: string;
 }
 
+export interface PurchaseTolerance {
+  percentageBasisPoints: number;
+  capHalalas: number;
+  revision?: number;
+}
+
 export interface CompanySettings {
+  purchaseTolerance?: PurchaseTolerance;
   name?: string;
   city?: string;
   crNumber?: string | null;

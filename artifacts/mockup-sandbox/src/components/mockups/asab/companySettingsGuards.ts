@@ -1,11 +1,12 @@
 import { getErrorMessage } from "../../../api/errors.ts";
-import type { CompanySettings } from "../../../api/queries/companyAdmin.ts";
+import type { CompanySettings, PurchaseTolerance } from "../../../api/queries/companyAdmin.ts";
 
 export interface CompanySettingsFormState {
   name: string;
   city: string;
   crNumber: string;
   email: string;
+  purchaseTolerance?: { percentage: string; capSar: string };
 }
 
 export interface CompanySettingsValidationResult {
@@ -16,6 +17,7 @@ export interface CompanySettingsValidationResult {
     city?: string;
     crNumber?: string | null;
     email?: string | null;
+    purchaseTolerance?: PurchaseTolerance;
   };
 }
 
@@ -25,10 +27,23 @@ export function initialCompanySettingsState(settings?: CompanySettings | null): 
     city: (settings?.city ?? (settings as any)?.primaryCity ?? "").toString(),
     crNumber: (settings?.crNumber ?? "").toString(),
     email: (settings?.email ?? "").toString(),
+    ...(settings?.purchaseTolerance ? {
+      purchaseTolerance: {
+        percentage: (settings.purchaseTolerance.percentageBasisPoints / 100).toFixed(2),
+        capSar: (settings.purchaseTolerance.capHalalas / 100).toFixed(2),
+      },
+    } : {}),
   };
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function toHundredths(value: string): number | null {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const result = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return Number.isSafeInteger(result) ? result : null;
+}
 
 export function validateCompanySettings(
   state: CompanySettingsFormState,
@@ -53,6 +68,22 @@ export function validateCompanySettings(
     };
   }
 
+  let purchaseTolerance: PurchaseTolerance | undefined;
+  if (state.purchaseTolerance) {
+    const percentageBasisPoints = toHundredths(state.purchaseTolerance.percentage);
+    const capHalalas = toHundredths(state.purchaseTolerance.capSar);
+    if (percentageBasisPoints === null || percentageBasisPoints > 10000
+      || capHalalas === null || capHalalas > 999999999999) {
+      return {
+        valid: false,
+        error: lang === "ar"
+          ? "أدخل نسبة من 0 إلى 100 وسقفًا بالريال بدقة منزلتين عشريتين"
+          : "Enter a percentage from 0 to 100 and a SAR cap with up to two decimal places",
+      };
+    }
+    purchaseTolerance = { percentageBasisPoints, capHalalas };
+  }
+
   return {
     valid: true,
     error: null,
@@ -64,6 +95,7 @@ export function validateCompanySettings(
       // Sending null explicitly clears the field without omitting it from the PUT/PATCH payload.
       crNumber: crNumber ? crNumber : null,
       email: email ? email : null,
+      ...(purchaseTolerance ? { purchaseTolerance } : {}),
     },
   };
 }
