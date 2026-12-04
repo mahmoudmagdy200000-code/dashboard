@@ -647,6 +647,27 @@ export function useAdminUsers(filter: AdminUsersFilter = {}, opts: { enabled?: b
   });
 }
 
+export function useAdminUsersPage(filter: AdminUsersFilter = {}, opts: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [...queryKeys.platformAdminUsers(filter), "page"] as const,
+    enabled: opts.enabled,
+    queryFn: async () => {
+      const res = await api.get<Page<AdminUserRow> | AdminUserRow[]>(
+        "/admin/users",
+        { params: filter },
+      );
+      const d = res.data as any;
+      const items: AdminUserRow[] = Array.isArray(d) ? d : (d?.data ?? []);
+      const rawMeta = !Array.isArray(d) && d?.meta ? d.meta : {};
+      const page = Number(rawMeta.page ?? rawMeta.current_page ?? filter.page ?? 1) || 1;
+      const pageSize = Number(rawMeta.pageSize ?? rawMeta.per_page ?? filter.pageSize ?? 20) || 20;
+      const total = Number(rawMeta.total ?? items.length) || 0;
+      const totalPages = Math.max(1, Number(rawMeta.totalPages ?? rawMeta.last_page ?? Math.ceil(total / pageSize)) || 1);
+      return { items, meta: { page, pageSize, total, totalPages } };
+    },
+  });
+}
+
 // Backend validation (enforced now — send the right fields or get 422):
 //  role "branch"     → `branches` array of EXACTLY one branch id (size:1)
 //  role "accountant" → `brands`   array of at least one brand id (min:1)

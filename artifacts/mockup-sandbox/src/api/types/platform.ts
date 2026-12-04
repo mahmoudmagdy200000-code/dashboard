@@ -51,7 +51,7 @@ export interface AdminUserRow {
   companyId?: string | null;
   supplierId?: string | null;
   scope?: "all" | "brand" | "restaurant" | "branch";
-  status: "active" | "inactive";
+  status: "active" | "inactive" | "archived";
   createdAt?: string;
 }
 

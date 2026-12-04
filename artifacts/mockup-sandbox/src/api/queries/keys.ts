@@ -413,9 +413,13 @@ export interface CashFilter {
 
 export interface CompanyUsersFilter {
   role?: string;
-  status?: "active" | "inactive" | "all";
+  roleKey?: string;
+  status?: "active" | "inactive" | "archived" | "invited" | "all";
   search?: string;
+  brandId?: string;
   branchId?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface BillingInvoicesFilter {
@@ -490,7 +494,7 @@ export interface AdminUsersFilter {
   search?: string;
   roleFilter?: string;
   brandFilter?: string;
-  status?: "active" | "inactive" | "all";
+  status?: "active" | "inactive" | "archived" | "all";
   page?: number;
   pageSize?: number;
 }

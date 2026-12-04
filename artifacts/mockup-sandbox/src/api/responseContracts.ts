@@ -180,6 +180,17 @@ export function parseLookupsResponse(payload: unknown, type = "lookup"): LookupR
 /**
  * Normalizes GET /company/me/users response.
  */
+export interface UsersPageMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  activeCount?: number;
+  inactiveCount?: number;
+  archivedCount?: number;
+  maxUsers?: number | null;
+}
+
 export function parseUsersResponse(payload: unknown): CompanyUser[] {
   const rawList = safeArray<any>(payload, "GET /company/me/users");
   return rawList.map((u) => ({
@@ -187,14 +198,46 @@ export function parseUsersResponse(payload: unknown): CompanyUser[] {
     id: String(u.id ?? ""),
     name: String(u.name ?? ""),
     email: String(u.email ?? ""),
-    roleKey: String(u.roleKey ?? u.role_key ?? u.role ?? ""),
-    roleLabel: u.roleLabel ?? u.role_label,
+    phone: u.phone ?? undefined,
+    roleKey: String(u.roleKey ?? u.role_key ?? (typeof u.role === "string" ? u.role : u.role?.key) ?? ""),
+    roleLabel: u.roleLabel ?? u.role_label ?? (typeof u.role === "object" && u.role !== null ? (u.role.nameAr ?? u.role.nameEn) : undefined),
     branchIds: Array.isArray(u.branchIds) ? u.branchIds : undefined,
     brandIds: Array.isArray(u.brandIds) ? u.brandIds : undefined,
-    branchName: u.branchName ?? u.branch_name,
-    status: u.status === "active" ? "active" : u.status === "invited" ? "invited" : "inactive",
-    lastActiveAt: u.lastActiveAt ?? u.last_active_at,
+    brandName: u.brandName ?? u.brand_name ?? u.brand?.name,
+    branchName: u.branchName ?? u.branch_name ?? u.branch?.name ?? (u.branchLabel && u.branchLabel !== "—" ? u.branchLabel : undefined),
+    status: u.status === "active"
+      ? "active"
+      : u.status === "archived"
+        ? "archived"
+        : u.status === "invited"
+          ? "invited"
+          : "inactive",
+    lastActiveAt: u.lastActiveAt ?? u.last_active_at ?? u.lastSeenAt,
   }));
+}
+
+export function parseUsersPageResponse(payload: unknown): { items: CompanyUser[]; meta: UsersPageMeta } {
+  const items = parseUsersResponse(payload);
+  const rawMeta = payload && typeof payload === "object" && !Array.isArray(payload) && (payload as any).meta
+    ? (payload as any).meta
+    : {};
+  const page = Number(rawMeta.page ?? rawMeta.current_page ?? 1) || 1;
+  const pageSize = Number(rawMeta.pageSize ?? rawMeta.per_page ?? 20) || 20;
+  const total = Number(rawMeta.total ?? items.length) || 0;
+  const totalPages = Math.max(1, Number(rawMeta.totalPages ?? rawMeta.last_page ?? Math.ceil(total / pageSize)) || 1);
+  return {
+    items,
+    meta: {
+      page,
+      pageSize,
+      total,
+      totalPages,
+      activeCount: typeof rawMeta.activeCount === "number" ? rawMeta.activeCount : undefined,
+      inactiveCount: typeof rawMeta.inactiveCount === "number" ? rawMeta.inactiveCount : undefined,
+      archivedCount: typeof rawMeta.archivedCount === "number" ? rawMeta.archivedCount : undefined,
+      maxUsers: rawMeta.maxUsers ?? null,
+    },
+  };
 }
 
 /**
