@@ -428,9 +428,11 @@ export interface BillingInvoicesFilter {
 }
 
 export interface SupportTicketsFilter {
-  status?: "open" | "pending" | "resolved" | "closed" | "all";
+  status?: "open" | "waiting_customer" | "in_progress" | "pending" | "resolved" | "closed" | "all" | string;
+  category?: string;
   search?: string;
   page?: number;
+  pageSize?: number;
 }
 
 export interface ProcurementOrdersFilter {

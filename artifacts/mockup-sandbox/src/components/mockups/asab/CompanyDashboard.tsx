@@ -36,7 +36,7 @@ import { useEmployeeDeliveredSales } from "./_pages/accountant/useEmployeeDelive
 import { LangContext } from "./_shared/LangContext.tsx";
 import { AccAssets } from "./_pages/accountant/AccAssets";
 import { AssetDraftProvider } from "./_shared/assetDraft";
-import { api, generateCommandId } from "../../../api/client";
+import { api, downloadBlob, generateCommandId } from "../../../api/client";
 import { toast } from "sonner";
 import { ErrorBoundary } from "../../ErrorBoundary.tsx";
 import { hasActiveSubscription } from "../../../api/responseContracts";
@@ -74,7 +74,8 @@ import {
   // Billing
   useBillingSummary, useBillingInvoices, useExportInvoices, useDownloadInvoicePDF, useExportJobStatus,
   // Support
-  useSupportChannels, useCreateTicket,
+  useSupportChannels, useCreateTicket, useSupportTicketsPage, useSupportTicket,
+  useReplyToTicket, useCloseTicket, useUploadTicketAttachment,
   // Head
   useHeadDashboard, useAccountantsPerformance, useHeadReminders, usePatchHeadReminder,
   useMarkAllHeadRemindersDone, usePostToERP,
@@ -4296,22 +4297,65 @@ function CASupport() {
   const { t, dir, lang } = useCLang();
   const { data: apiChannels, isLoading: isChannelsLoading } = useSupportChannels();
   const createTicketMut = useCreateTicket();
+  const replyTicketMut = useReplyToTicket();
+  const closeTicketMut = useCloseTicket();
+  const uploadAttachmentMut = useUploadTicketAttachment();
+
   const submitLockRef = useRef(false);
   const [categoryKey, setCategoryKey] = useState<string>("");
+  const [subjectText, setSubjectText] = useState("");
   const [msgBody, setMsgBody] = useState("");
   const [sent, setSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [ticketPage, setTicketPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [replyBody, setReplyBody] = useState("");
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [downloadingAttId, setDownloadingAttId] = useState<string | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+
+  const ticketsQuery = useSupportTicketsPage({
+    page: ticketPage,
+    pageSize: 10,
+    ...(statusFilter ? { status: statusFilter } : {}),
+  });
+  const ticketDetailQuery = useSupportTicket(selectedTicketId);
+
+  const tickets = ticketsQuery.data?.data ?? [];
+  const ticketsMeta = ticketsQuery.data?.meta ?? { page: 1, pageSize: 10, total: 0, totalPages: 1 };
+  const selectedTicket = ticketDetailQuery.data ?? null;
 
   const rawChannels: any[] = Array.isArray(apiChannels)
     ? apiChannels
     : ((apiChannels as any)?.data ?? []);
   const channels = rawChannels.map((c: any) => parseSupportChannel(c, lang as "ar" | "en"));
 
+  const statusBadge = (status: string) => {
+    switch (status) {
+      case "open":
+        return { cls: "bg-emerald-50 text-emerald-700 border-emerald-200", label: t("مفتوحة", "Open") };
+      case "waiting_customer":
+      case "pending":
+        return { cls: "bg-amber-50 text-amber-700 border-amber-200", label: t("بانتظار ردك", "Waiting Reply") };
+      case "in_progress":
+        return { cls: "bg-blue-50 text-blue-700 border-blue-200", label: t("قيد المعالجة", "In Progress") };
+      case "resolved":
+        return { cls: "bg-purple-50 text-purple-700 border-purple-200", label: t("تم الحل", "Resolved") };
+      case "closed":
+        return { cls: "bg-gray-100 text-gray-600 border-gray-200", label: t("مغلقة", "Closed") };
+      default:
+        return { cls: "bg-gray-100 text-gray-600 border-gray-200", label: status };
+    }
+  };
+
   const handleSend = async () => {
     if (createTicketMut.isPending || submitLockRef.current) return;
     setErrorMessage(null);
     const result = await runSupportTicketSubmit(
-      { category: categoryKey, body: msgBody },
+      { category: categoryKey, subject: subjectText, body: msgBody },
       lang,
       (payload) => createTicketMut.mutateAsync(payload),
       submitLockRef
@@ -4319,9 +4363,65 @@ function CASupport() {
     if (result.success) {
       setSent(true);
       setErrorMessage(null);
+      setTicketPage(1);
     } else {
       setSent(false);
       setErrorMessage(result.error);
+    }
+  };
+
+  const handleReplySubmit = async () => {
+    if (!selectedTicketId || replyTicketMut.isPending) return;
+    const trimmed = replyBody.trim();
+    if (!trimmed) {
+      setReplyError(t("يرجى كتابة نص الرد", "Please enter a reply message"));
+      return;
+    }
+    setReplyError(null);
+    try {
+      await replyTicketMut.mutateAsync({ id: selectedTicketId, body: trimmed });
+      setReplyBody("");
+    } catch (err) {
+      setReplyError(getErrorMessage(err, lang));
+    }
+  };
+
+  const handleCloseTicket = async () => {
+    if (!selectedTicketId || closeTicketMut.isPending) return;
+    try {
+      await closeTicketMut.mutateAsync(selectedTicketId);
+    } catch {
+      // handled by mutation onError toast
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !selectedTicketId || uploadAttachmentMut.isPending) return;
+    setAttachmentError(null);
+    try {
+      await uploadAttachmentMut.mutateAsync({ id: selectedTicketId, file });
+    } catch (err) {
+      setAttachmentError(getErrorMessage(err, lang));
+    }
+  };
+
+  const handleDownloadAttachment = async (attId: string, filename: string, downloadUrl?: string) => {
+    if (!selectedTicketId || downloadingAttId) return;
+    setDownloadingAttId(attId);
+    setAttachmentError(null);
+    try {
+      const apiPath = downloadUrl && downloadUrl.startsWith("/api/v1/")
+        ? downloadUrl.replace(/^\/api\/v1/, "")
+        : `/company/me/support/tickets/${selectedTicketId}/attachments/${attId}/download`;
+      await downloadBlob(apiPath, filename);
+    } catch (err) {
+      const msg = getErrorMessage(err, lang);
+      setAttachmentError(msg);
+      toast.error(msg);
+    } finally {
+      setDownloadingAttId(null);
     }
   };
 
@@ -4389,6 +4489,7 @@ function CASupport() {
             <Btn
               onClick={() => {
                 setSent(false);
+                setSubjectText("");
                 setMsgBody("");
                 setCategoryKey("");
                 setErrorMessage(null);
@@ -4408,6 +4509,7 @@ function CASupport() {
               </div>
             )}
             <select
+              aria-label={t("نوع المشكلة", "Issue type")}
               value={categoryKey}
               onChange={(e) => {
                 setCategoryKey(e.target.value);
@@ -4423,6 +4525,14 @@ function CASupport() {
                 </option>
               ))}
             </select>
+            <input
+              type="text"
+              value={subjectText}
+              onChange={(e) => setSubjectText(e.target.value)}
+              placeholder={t("عنوان التذكرة (اختياري)...", "Ticket subject (optional)...")}
+              disabled={createTicketMut.isPending}
+              className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 outline-none focus:border-purple-400 disabled:bg-gray-50 disabled:text-gray-400"
+            />
             <textarea
               rows={4}
               value={msgBody}
@@ -4452,6 +4562,306 @@ function CASupport() {
           </div>
         )}
       </div>
+
+      {/* Tickets List & Detail */}
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-gray-800 text-sm">{t("تذاكر الدعم", "Support Tickets")}</h3>
+            <p className="text-xs text-gray-400">
+              {t(`إجمالي التذاكر: ${ticketsMeta.total}`, `Total tickets: ${ticketsMeta.total}`)}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={t("تصفية حسب الحالة", "Filter by status")}
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setTicketPage(1);
+              }}
+              className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 outline-none bg-white"
+            >
+              <option value="">{t("كل الحالات", "All statuses")}</option>
+              <option value="open">{t("مفتوحة", "Open")}</option>
+              <option value="waiting_customer">{t("بانتظار ردك", "Waiting Reply")}</option>
+              <option value="resolved">{t("تم الحل", "Resolved")}</option>
+              <option value="closed">{t("مغلقة", "Closed")}</option>
+            </select>
+            <Btn
+              variant="ghost"
+              size="sm"
+              onClick={() => ticketsQuery.refetch()}
+              disabled={ticketsQuery.isFetching}
+            >
+              <RefreshCw size={12} className={ticketsQuery.isFetching ? "animate-spin" : ""} />
+              <span>{t("تحديث", "Refresh")}</span>
+            </Btn>
+          </div>
+        </div>
+
+        {ticketsQuery.isLoading ? (
+          <div className="p-6 text-center text-gray-400 text-sm flex items-center justify-center gap-2">
+            <RefreshCw size={14} className="animate-spin text-purple-600" />
+            <span>{t("جاري تحميل التذاكر...", "Loading tickets...")}</span>
+          </div>
+        ) : ticketsQuery.isError ? (
+          <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={14} className="shrink-0" />
+              <span>{getErrorMessage(ticketsQuery.error, lang)}</span>
+            </div>
+            <Btn variant="ghost" size="sm" onClick={() => ticketsQuery.refetch()}>
+              <RefreshCw size={12} /> {t("إعادة المحاولة", "Retry")}
+            </Btn>
+          </div>
+        ) : tickets.length === 0 ? (
+          <div className="p-8 text-center text-gray-400 text-sm border border-dashed border-gray-200 rounded-xl">
+            {t("لا توجد تذاكر دعم حالياً", "No support tickets found")}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {tickets.map((tkt) => {
+              const badge = statusBadge(tkt.status);
+              const isSelected = selectedTicketId === tkt.id;
+              return (
+                <div
+                  key={tkt.id}
+                  className={`rounded-xl border p-4 transition-colors ${
+                    isSelected ? "border-purple-300 bg-purple-50/30" : "border-gray-100 hover:border-purple-200"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {tkt.publicId && (
+                          <span className="font-mono text-xs text-purple-700 font-semibold" dir="ltr">
+                            {tkt.publicId}
+                          </span>
+                        )}
+                        <Badge className={`text-[10px] border ${badge.cls}`}>{badge.label}</Badge>
+                        {tkt.category && (
+                          <span className="text-[11px] text-gray-400">{tkt.category}</span>
+                        )}
+                      </div>
+                      <p className="font-semibold text-sm text-gray-800 break-words">{tkt.subject}</p>
+                      {tkt.body && (
+                        <p className="text-xs text-gray-500 line-clamp-2 break-words">{tkt.body}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Btn
+                        variant={isSelected ? "primary" : "ghost"}
+                        size="sm"
+                        onClick={() => {
+                          setSelectedTicketId(isSelected ? null : tkt.id);
+                          setReplyError(null);
+                          setAttachmentError(null);
+                        }}
+                      >
+                        <Eye size={12} />
+                        <span>{isSelected ? t("إخفاء", "Hide") : t("التفاصيل", "Details")}</span>
+                      </Btn>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {ticketsMeta.totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs text-gray-500">
+                <span>
+                  {t(
+                    `صفحة ${ticketsMeta.page} من ${ticketsMeta.totalPages}`,
+                    `Page ${ticketsMeta.page} of ${ticketsMeta.totalPages}`
+                  )}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={ticketPage <= 1 || ticketsQuery.isFetching}
+                    onClick={() => setTicketPage((p) => Math.max(1, p - 1))}
+                  >
+                    {t("السابق", "Previous")}
+                  </Btn>
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={ticketPage >= ticketsMeta.totalPages || ticketsQuery.isFetching}
+                    onClick={() => setTicketPage((p) => p + 1)}
+                  >
+                    {t("التالي", "Next")}
+                  </Btn>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Selected Ticket Detail */}
+      {selectedTicketId && (
+        <div className="bg-white rounded-xl border border-purple-200 shadow-sm p-5 space-y-4">
+          {ticketDetailQuery.isLoading ? (
+            <div className="p-6 text-center text-gray-400 text-sm flex items-center justify-center gap-2">
+              <RefreshCw size={14} className="animate-spin text-purple-600" />
+              <span>{t("جاري تحميل تفاصيل التذكرة...", "Loading ticket details...")}</span>
+            </div>
+          ) : ticketDetailQuery.isError || !selectedTicket ? (
+            <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {ticketDetailQuery.error
+                  ? getErrorMessage(ticketDetailQuery.error, lang)
+                  : t("تعذر تحميل التذكرة", "Unable to load ticket")}
+              </span>
+              <Btn variant="ghost" size="sm" onClick={() => ticketDetailQuery.refetch()}>
+                <RefreshCw size={12} /> {t("إعادة المحاولة", "Retry")}
+              </Btn>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedTicket.publicId && (
+                      <span className="font-mono text-xs font-bold text-purple-700" dir="ltr">
+                        {selectedTicket.publicId}
+                      </span>
+                    )}
+                    <Badge className={`text-[10px] border ${statusBadge(selectedTicket.status).cls}`}>
+                      {statusBadge(selectedTicket.status).label}
+                    </Badge>
+                  </div>
+                  <h4 className="font-bold text-base text-gray-800 break-words">{selectedTicket.subject}</h4>
+                  {selectedTicket.body && (
+                    <p className="text-sm text-gray-600 whitespace-pre-wrap break-words">{selectedTicket.body}</p>
+                  )}
+                </div>
+                {selectedTicket.status !== "closed" && (
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={closeTicketMut.isPending}
+                    onClick={handleCloseTicket}
+                  >
+                    <XCircle size={13} />
+                    <span>{closeTicketMut.isPending ? t("جاري الإغلاق...", "Closing...") : t("إغلاق التذكرة", "Close Ticket")}</span>
+                  </Btn>
+                )}
+              </div>
+
+              {/* Messages */}
+              <div className="space-y-2">
+                <h5 className="text-xs font-bold text-gray-700">{t("المحادثة والردود", "Messages")}</h5>
+                {(selectedTicket.messages ?? []).length === 0 ? (
+                  <p className="text-xs text-gray-400">{t("لا توجد ردود بعد", "No replies yet")}</p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {(selectedTicket.messages ?? []).map((m) => (
+                      <div key={m.id} className="rounded-lg bg-gray-50 border border-gray-100 p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-gray-400">
+                          <span className="font-semibold text-gray-600">
+                            {m.authorType === "agent" ? t("فريق الدعم", "Support") : t("العميل", "Customer")}
+                          </span>
+                          <span dir="ltr">{m.createdAt ? new Date(m.createdAt).toLocaleString() : ""}</span>
+                        </div>
+                        <p className="text-gray-800 whitespace-pre-wrap break-words">{m.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {replyError && (
+                  <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    {replyError}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <textarea
+                    rows={2}
+                    value={replyBody}
+                    onChange={(e) => {
+                      setReplyBody(e.target.value);
+                      if (replyError) setReplyError(null);
+                    }}
+                    placeholder={t("اكتب ردك هنا...", "Write your reply...")}
+                    disabled={replyTicketMut.isPending}
+                    className="flex-1 text-xs border border-gray-200 rounded-xl px-3 py-2 outline-none resize-none focus:border-purple-400 disabled:bg-gray-50"
+                  />
+                  <Btn
+                    variant="primary"
+                    size="sm"
+                    disabled={replyTicketMut.isPending}
+                    onClick={handleReplySubmit}
+                  >
+                    <Send size={12} />
+                    <span>{replyTicketMut.isPending ? t("جاري الإرسال...", "Sending...") : t("إرسال الرد", "Send Reply")}</span>
+                  </Btn>
+                </div>
+              </div>
+
+              {/* Attachments */}
+              <div className="space-y-2 border-t border-gray-100 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h5 className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                    <Paperclip size={12} />
+                    <span>{t("المرفقات", "Attachments")}</span>
+                  </h5>
+                  <div>
+                    <input
+                      ref={attachmentInputRef}
+                      type="file"
+                      className="hidden"
+                      onChange={handleFileChange}
+                    />
+                    <Btn
+                      variant="ghost"
+                      size="sm"
+                      disabled={uploadAttachmentMut.isPending}
+                      onClick={() => attachmentInputRef.current?.click()}
+                    >
+                      <Upload size={12} />
+                      <span>{uploadAttachmentMut.isPending ? t("جاري الرفع...", "Uploading...") : t("إرفاق ملف", "Attach File")}</span>
+                    </Btn>
+                  </div>
+                </div>
+
+                {attachmentError && (
+                  <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    {attachmentError}
+                  </div>
+                )}
+
+                {(selectedTicket.attachments ?? []).length === 0 ? (
+                  <p className="text-xs text-gray-400">{t("لا توجد مرفقات", "No attachments")}</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(selectedTicket.attachments ?? []).map((att) => (
+                      <div key={att.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText size={13} className="text-purple-600 shrink-0" />
+                          <span className="font-medium text-gray-800 truncate">{att.filename}</span>
+                        </div>
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          disabled={downloadingAttId === att.id}
+                          onClick={() => handleDownloadAttachment(att.id, att.filename, att.downloadUrl)}
+                        >
+                          <Download size={12} />
+                          <span>{downloadingAttId === att.id ? t("جاري التحميل...", "Downloading...") : t("تحميل", "Download")}</span>
+                        </Btn>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
