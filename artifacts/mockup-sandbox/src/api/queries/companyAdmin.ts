@@ -11,25 +11,34 @@ import {
   parsePlansResponse,
   parseSubscriptionResponse,
   parseUsersResponse,
+  parseUsersPageResponse,
   parseInvitationsResponse,
   safeArray,
 } from "../responseContracts";
+import { normalizeCompanyModuleInPlan } from "../../components/mockups/asab/companyAdminGuards";
 
 // ─── Types (sensible defaults — backend may add more fields) ─────────────────
+export interface CompanyDashboardBrandItem {
+  id: string;
+  name: string;
+  color?: string;
+  abbr?: string;
+  restaurantsCount?: number;
+  branchesCount?: number;
+  monthlySalesHalalas?: number | null;
+  monthlyTargetHalalas?: number | null;
+  achievementPct?: number | null;
+  monthlyExpensesHalalas?: number | null;
+  netProfitHalalas?: number | null;
+}
+
 export interface CompanyAdminDashboard {
   company: { id: string; name: string; logo?: string; plan?: string };
-  kpis: Record<string, number | string>;
-  brands?: Array<{
-    id: string;
-    name: string;
-    color?: string;
-    abbr?: string;
-    restaurantsCount: number;
-    branchesCount: number;
-    monthlySalesHalalas: number;
-    monthlyTargetHalalas: number;
-  }>;
+  kpis: Record<string, number | string | boolean | undefined>;
+  brands?: CompanyDashboardBrandItem[];
+  brandPerformance?: CompanyDashboardBrandItem[];
   totals?: Record<string, number>;
+  policyNotices?: { kpiDefinition?: string; priorPeriodBasis?: string };
   // T14.4 — real storage quota (summed from namespaced attachment bytes).
   quotas?: {
     storage?: { usedGb: number; maxGb: number | null };
@@ -86,14 +95,17 @@ export interface Subscription {
 
 export interface CompanyUser {
   id: string;
+  userId?: string;
   name: string;
   email: string;
+  phone?: string;
   roleKey: string;
   roleLabel?: string;
   branchIds?: string[];
   brandIds?: string[];
+  brandName?: string;
   branchName?: string;
-  status: "active" | "inactive" | "invited";
+  status: "active" | "inactive" | "archived" | "invited";
   lastActiveAt?: string;
 }
 
@@ -128,8 +140,12 @@ export interface Branch {
   city?: string;
   managerUserId?: string;
   managerName?: string;
-  monthlySalesHalalas?: number;
-  monthlyTargetHalalas?: number;
+  salesMonthHalalas?: number | null;
+  expensesMonthHalalas?: number | null;
+  targetHalalas?: number | null;
+  pctOfTarget?: number | null;
+  monthlySalesHalalas?: number | null;
+  monthlyTargetHalalas?: number | null;
   // T14.1 — add-branch is now pending platform review; the branch stays
   // inactive (status !== "active") until a platform admin approves it.
   status?: string;
@@ -344,6 +360,16 @@ export function useCompanyUsers(filter: CompanyUsersFilter = {}) {
     queryFn: async () => {
       const res = await api.get<unknown>("/company/me/users", { params: filter });
       return parseUsersResponse(res.data);
+    },
+  });
+}
+
+export function useCompanyUsersPage(filter: CompanyUsersFilter = {}) {
+  return useQuery({
+    queryKey: [...queryKeys.companyUsers(filter), "page"] as const,
+    queryFn: async () => {
+      const res = await api.get<unknown>("/company/me/users", { params: filter });
+      return parseUsersPageResponse(res.data);
     },
   });
 }
@@ -713,12 +739,19 @@ export function useTransferBranchManager() {
 }
 
 // ─── Modules toggle ──────────────────────────────────────────────────────────
+export function normalizeCompanyModules(raw: unknown): CompanyModule[] {
+  return safeArray<CompanyModule & { isInPlan?: boolean }>(
+    raw,
+    "GET /company/me/modules",
+  ).map(normalizeCompanyModuleInPlan);
+}
+
 export function useCompanyModules() {
   return useQuery({
     queryKey: queryKeys.companyModules,
     queryFn: async () => {
       const res = await api.get<unknown>("/company/me/modules");
-      return safeArray<CompanyModule>(res.data, "GET /company/me/modules");
+      return normalizeCompanyModules(res.data);
     },
   });
 }

@@ -92,19 +92,23 @@ export function useCreateAdminCompany() {
     mutationFn: async (body: Partial<AdminCompany> & {
       name: string;
       contactName: string;
-      contactEmail: string;
+      contactEmail?: string;
       contactPhone: string;
       city: string;
       plan: "Basic" | "Professional" | "Enterprise";
       modules: string[];
       adminEmail: string;
     }) => {
-      const res = await api.post<AdminCompany>("/admin/companies", body);
+      const res = await api.post<AdminCompany & { emailSent?: boolean | null }>("/admin/companies", body);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: ["platform", "admin", "companies"] });
-      toast.success("تم إنشاء الشركة");
+      if (created?.emailSent === false) {
+        toast.warning("تم إنشاء الشركة ولكن لم يُرسل بريد الترحيب — أعد تعيين كلمة المرور يدوياً");
+      } else {
+        toast.success("تم إنشاء الشركة");
+      }
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),
   });
@@ -639,6 +643,27 @@ export function useAdminUsers(filter: AdminUsersFilter = {}, opts: { enabled?: b
       );
       const d = res.data as Page<AdminUserRow> | AdminUserRow[];
       return Array.isArray(d) ? d : (d.data ?? []);
+    },
+  });
+}
+
+export function useAdminUsersPage(filter: AdminUsersFilter = {}, opts: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [...queryKeys.platformAdminUsers(filter), "page"] as const,
+    enabled: opts.enabled,
+    queryFn: async () => {
+      const res = await api.get<Page<AdminUserRow> | AdminUserRow[]>(
+        "/admin/users",
+        { params: filter },
+      );
+      const d = res.data as any;
+      const items: AdminUserRow[] = Array.isArray(d) ? d : (d?.data ?? []);
+      const rawMeta = !Array.isArray(d) && d?.meta ? d.meta : {};
+      const page = Number(rawMeta.page ?? rawMeta.current_page ?? filter.page ?? 1) || 1;
+      const pageSize = Number(rawMeta.pageSize ?? rawMeta.per_page ?? filter.pageSize ?? 20) || 20;
+      const total = Number(rawMeta.total ?? items.length) || 0;
+      const totalPages = Math.max(1, Number(rawMeta.totalPages ?? rawMeta.last_page ?? Math.ceil(total / pageSize)) || 1);
+      return { items, meta: { page, pageSize, total, totalPages } };
     },
   });
 }

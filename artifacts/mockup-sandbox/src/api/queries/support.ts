@@ -4,7 +4,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api } from "../client";
+import { api, type Page } from "../client";
 import { getErrorMessage } from "../errors";
 import { queryKeys, type SupportTicketsFilter } from "./keys";
 
@@ -26,32 +26,38 @@ export interface SupportTicket {
   subject: string;
   category?: string;
   priority?: "low" | "normal" | "high" | "urgent" | string;
-  status: "open" | "pending" | "resolved" | "closed" | string;
+  status: "open" | "waiting_customer" | "in_progress" | "pending" | "resolved" | "closed" | string;
   body?: string;
   openerId?: string;
   openerName?: string;
   createdAt: string;
   updatedAt?: string;
+  resolvedAt?: string | null;
+  closedAt?: string | null;
   messages?: SupportMessage[];
   attachments?: SupportAttachment[];
 }
 
 export interface SupportMessage {
   id: string;
-  ticketId: string;
+  ticketId?: string;
+  authorId?: string;
   body: string;
-  authorType: "company" | "agent" | "system" | string;
+  authorType: "company" | "customer" | "agent" | "system" | string;
   authorName?: string;
   createdAt: string;
 }
 
 export interface SupportAttachment {
   id: string;
-  ticketId: string;
+  ticketId?: string;
   filename: string;
   url?: string;
+  downloadUrl?: string;
+  size?: number;
   sizeBytes?: number;
   mimeType?: string;
+  uploadedAt?: string;
 }
 
 // ─── Channels ────────────────────────────────────────────────────────────────
@@ -70,6 +76,29 @@ export function useSupportChannels() {
 }
 
 // ─── Tickets ─────────────────────────────────────────────────────────────────
+export function useSupportTicketsPage(filter: SupportTicketsFilter = {}) {
+  return useQuery({
+    queryKey: queryKeys.supportTickets(filter),
+    queryFn: async (): Promise<Page<SupportTicket>> => {
+      const res = await api.get<Page<SupportTicket> | SupportTicket[]>(
+        "/company/me/support/tickets",
+        { params: filter },
+      );
+      const d = res.data;
+      if (Array.isArray(d)) {
+        return {
+          data: d,
+          meta: { page: 1, pageSize: d.length || 20, total: d.length, totalPages: 1 },
+        };
+      }
+      return {
+        data: Array.isArray(d?.data) ? d.data : [],
+        meta: d?.meta ?? { page: 1, pageSize: 20, total: 0, totalPages: 1 },
+      };
+    },
+  });
+}
+
 export function useSupportTickets(filter: SupportTicketsFilter = {}) {
   return useQuery({
     queryKey: queryKeys.supportTickets(filter),

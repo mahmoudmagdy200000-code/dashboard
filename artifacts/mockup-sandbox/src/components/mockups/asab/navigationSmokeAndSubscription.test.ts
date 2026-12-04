@@ -158,6 +158,18 @@ test("UI-NAV-01 [Contract 6]: parseSubscriptionResponse parses trialing subscrip
   assert.equal(hasActiveSubscription(sub), true);
 });
 
+test("CA-27: backend trial status is a provisioned active trial", () => {
+  const sub = parseSubscriptionResponse({
+    id: "sub-backend-trial",
+    status: "trial",
+    trial_ends_at: "2026-12-10T00:00:00Z",
+  });
+
+  assert.ok(sub);
+  assert.equal(sub.status, "trialing");
+  assert.equal(hasActiveSubscription(sub), true);
+});
+
 test("UI-NAV-01 [Contract 7]: parseSubscriptionResponse returns null for NOT_FOUND / unprovisioned company", () => {
   assert.equal(parseSubscriptionResponse(null), null);
   assert.equal(parseSubscriptionResponse(undefined), null);
@@ -205,6 +217,17 @@ test("UI-NAV-01 [Contract 10]: formatQuota handles unlimited vs bounded storage"
   assert.equal(bounded.isUnlimited, false);
   assert.equal(bounded.percentage, 30);
   assert.equal(bounded.label, "3 / 10");
+});
+
+test("CA-27: quota formatter distinguishes unknown and zero boundaries", () => {
+  const unknown = formatQuota(3, undefined, "en");
+  assert.equal(unknown.isUnlimited, false);
+  assert.equal(unknown.label, "3 / —");
+
+  const zero = formatQuota(3, 0, "en");
+  assert.equal(zero.isUnlimited, false);
+  assert.equal(zero.label, "3 / 0");
+  assert.equal(zero.percentage, 0);
 });
 
 // ═════════════════════════════════════════════════════════════════════════════

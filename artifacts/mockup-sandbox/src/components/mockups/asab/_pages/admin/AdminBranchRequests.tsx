@@ -13,7 +13,7 @@ import type { PageProps } from "../../_shared/types";
 export function AdminBranchRequests({ }: PageProps) {
   const { t } = useLang();
   const [tab, setTab] = useState<"pending_review" | "approved" | "rejected" | "all">("pending_review");
-  const { data: apiRows } = useAdminBranchRequests({ status: tab });
+  const { data: apiRows, isLoading, isError, refetch } = useAdminBranchRequests({ status: tab });
   const approveMut = useApproveBranchRequest();
   const rejectMut = useRejectBranchRequest();
   const rows = (Array.isArray(apiRows) ? apiRows : []) as any[];
@@ -32,13 +32,20 @@ export function AdminBranchRequests({ }: PageProps) {
         ))}
       </div>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        {rows.length === 0 && <div className="px-5 py-10 text-center text-sm text-gray-400">{t("لا توجد طلبات", "No requests")}</div>}
-        {rows.map((r, i) => (
+        {isLoading && <div className="px-5 py-10 text-center text-sm text-gray-400">{t("جارٍ تحميل الطلبات…", "Loading requests…")}</div>}
+        {isError && !isLoading && (
+          <div className="px-5 py-8 text-center text-sm text-red-600 space-y-2">
+            <p>{t("تعذر تحميل طلبات الفروع", "Failed to load branch requests")}</p>
+            <Btn size="sm" onClick={() => refetch()}>{t("إعادة المحاولة", "Retry")}</Btn>
+          </div>
+        )}
+        {!isLoading && !isError && rows.length === 0 && <div className="px-5 py-10 text-center text-sm text-gray-400">{t("لا توجد طلبات", "No requests")}</div>}
+        {!isLoading && !isError && rows.map((r, i) => (
           <div key={r.id ?? i} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 border-b border-gray-50 last:border-0 hover:bg-gray-50/60">
             <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 flex-shrink-0"><Building2 size={16} /></div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-sm text-gray-800 truncate">{r.name}</span><Badge className={statusChip(r.reviewStatus)}>{statusLabel(r.reviewStatus)}</Badge></div>
-              <p className="text-[11px] text-gray-400 mt-0.5">{[r.companyName, r.brandName, r.restaurantName, r.city].filter(Boolean).join(" · ") || "—"}</p>
+              <p className="text-[11px] text-gray-400 mt-0.5">{[r.companyName, r.brandName, r.restaurantName, r.city, r.managerName || r.manager].filter(Boolean).join(" · ") || "—"}</p>
               {r.reviewStatus === "rejected" && r.reviewNote && <p className="text-[11px] text-red-600 mt-0.5">{t("سبب الرفض:", "Reason:")} {r.reviewNote}</p>}
             </div>
             {r.reviewStatus === "pending_review" && (

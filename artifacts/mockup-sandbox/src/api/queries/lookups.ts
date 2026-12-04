@@ -12,10 +12,14 @@ export function useLookup(type: LookupType, params?: Record<string, unknown>) {
   return useQuery({
     queryKey: queryKeys.lookup(type, params),
     queryFn: async () => {
-      const res = await api.get<LookupRow[]>(`/company/me/lookups/${type}`, {
+      const res = await api.get<LookupRow[] | { data: LookupRow[] }>(`/company/me/lookups/${type}`, {
         params,
       });
-      return res.data;
+      const rows = Array.isArray(res.data) ? res.data : res.data.data;
+      if (!Array.isArray(rows)) {
+        throw new Error(`Invalid lookup response for ${type}`);
+      }
+      return rows;
     },
     staleTime: 5 * 60_000, // lookups change infrequently
   });

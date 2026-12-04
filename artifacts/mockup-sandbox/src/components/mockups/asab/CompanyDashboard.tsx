@@ -36,7 +36,7 @@ import { useEmployeeDeliveredSales } from "./_pages/accountant/useEmployeeDelive
 import { LangContext } from "./_shared/LangContext.tsx";
 import { AccAssets } from "./_pages/accountant/AccAssets";
 import { AssetDraftProvider } from "./_shared/assetDraft";
-import { api, generateCommandId } from "../../../api/client";
+import { api, downloadBlob, generateCommandId } from "../../../api/client";
 import { toast } from "sonner";
 import { ErrorBoundary } from "../../ErrorBoundary.tsx";
 import { hasActiveSubscription } from "../../../api/responseContracts";
@@ -67,14 +67,15 @@ import {
   useReminders, usePatchReminder, useCreateReminder, useDeleteReminder,
   useReports, useDownloadReport,
   // Company Admin
-  useCompanyAdminDashboard, useCompanyUsers, useToggleCompanyUserStatus, useCreateCompanyInvitation,
+  useCompanyAdminDashboard, useCompanyUsers, useCompanyUsersPage, useToggleCompanyUserStatus, useCreateCompanyInvitation,
   useCompanyBrands, useCreateBranch, useCompanyModules, useToggleCompanyModule,
   useCompanySettings, useUpdateCompanySettings, useUpgradeSubscription, useContactSales,
   useCompanySubscription, useCompanyPlans,
   // Billing
   useBillingSummary, useBillingInvoices, useExportInvoices, useDownloadInvoicePDF, useExportJobStatus,
   // Support
-  useSupportChannels, useCreateTicket,
+  useSupportChannels, useCreateTicket, useSupportTicketsPage, useSupportTicket,
+  useReplyToTicket, useCloseTicket, useUploadTicketAttachment,
   // Head
   useHeadDashboard, useAccountantsPerformance, useHeadReminders, usePatchHeadReminder,
   useMarkAllHeadRemindersDone, usePostToERP,
@@ -134,7 +135,20 @@ import { getErrorMessage, isApiError } from "../../../api/errors";
 import { isUnassignedAsset, buildAssignPatch, branchPatchPart } from "./assetAssignment";
 import { initialCompanySettingsState, runCompanySettingsSave, type CompanySettingsFormState } from "./companySettingsGuards";
 import { SUPPORT_TICKET_CATEGORIES, runSupportTicketSubmit } from "./supportTicketGuards";
-import { validateBranchCreate, validateUserEdit, parseInvoice, calculateBillingKpis, parseSupportChannel, formatPlanPrice, formatQuota, canToggleModule, DESKTOP_BREAKPOINT_PX, trapDrawerFocus } from "./companyAdminGuards";
+import {
+  validateBranchCreate,
+  validateUserEdit,
+  parseInvoice,
+  calculateBillingKpis,
+  parseSupportChannel,
+  formatPlanPrice,
+  formatQuota,
+  canToggleModule,
+  normalizeCompanyDashboardBrands,
+  formatSarCompact,
+  DESKTOP_BREAKPOINT_PX,
+  trapDrawerFocus,
+} from "./companyAdminGuards";
 import { NotificationBell } from "../../shared/NotificationBell";
 import { RejectModal } from "../../shared/RejectModal";
 import { ClarifyModal } from "../../shared/ClarifyModal";
@@ -2697,36 +2711,58 @@ export function OpRow({ op, onApprove, onReject, onClarify, onView, expanded, on
 // ═══════════════════════════════════════════════════
 function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
   const { t, dir, lang } = useCLang();
-  const { data: apiDashboard } = useCompanyAdminDashboard();
+  const { data: apiDashboard, isLoading: isDashLoading, isError: isDashError, error: dashError, refetch: refetchDash } = useCompanyAdminDashboard();
   const { data: apiSub } = useCompanySubscription();
   const hasActiveSub = hasActiveSubscription(apiSub);
   // All figures come from GET /company/me/dashboard + /subscription. No static fallback.
-  const apiKpis = (apiDashboard?.kpis ?? {}) as Record<string, number | string>;
+  const apiKpis = (apiDashboard?.kpis ?? {}) as Record<string, number | string | boolean | undefined>;
   const apiTotals = (apiDashboard?.totals ?? {}) as Record<string, number>;
-  const apiBrands = Array.isArray(apiDashboard?.brands) ? apiDashboard!.brands! : [];
-  const totalSalesM = (apiKpis.totalSalesHalalas as number | undefined) != null
-    ? ((apiKpis.totalSalesHalalas as number) / 100)
-    : 0;
-  const totalExpM   = (apiKpis.totalExpensesHalalas as number | undefined) != null
-    ? ((apiKpis.totalExpensesHalalas as number) / 100)
-    : 0;
-  const brandsCount      = apiTotals.brandsCount      ?? apiBrands.length;
-  const restaurantsCount = apiTotals.restaurantsCount ?? apiBrands.reduce((s,b)=>s+(b.restaurantsCount ?? 0),0);
-  const branchesCount    = apiTotals.branchesCount    ?? apiBrands.reduce((s,b)=>s+(b.branchesCount ?? 0),0);
-  const usersCount       = apiTotals.usersCount       ?? 0;
-  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null }>;
-  const branchesMax = usage.branches?.max ?? 0;
-  const usersMax    = usage.users?.max    ?? 0;
-  const planPrice   = (((apiSub as any)?.priceHalalas as number) ?? 0) / 100;
-  const daysRemaining = apiSub?.daysRemaining ?? 0;
-  const branchCompletionRate = (apiKpis.branchCompletionRate as number | undefined) ?? 0;
-  const branchesAboveTarget  = (apiKpis.branchesAboveTarget  as number | undefined) ?? 0;
+  const apiBrands = normalizeCompanyDashboardBrands(apiDashboard);
+  const rawTotalSalesH = apiKpis.totalSalesHalalas ?? apiKpis.monthlySalesHalalas;
+  const rawTotalExpH = apiKpis.totalExpensesHalalas ?? apiKpis.monthlyExpensesHalalas;
+  const rawNetProfitH = apiKpis.netProfitHalalas;
+  const totalSalesSar = rawTotalSalesH != null && Number.isFinite(Number(rawTotalSalesH)) ? Number(rawTotalSalesH) / 100 : null;
+  const totalExpSar = rawTotalExpH != null && Number.isFinite(Number(rawTotalExpH)) ? Number(rawTotalExpH) / 100 : null;
+  const netProfitSar = rawNetProfitH != null && Number.isFinite(Number(rawNetProfitH))
+    ? Number(rawNetProfitH) / 100
+    : (totalSalesSar != null && totalExpSar != null ? totalSalesSar - totalExpSar : null);
+  const brandsCount      = apiTotals.brandsCount      ?? (apiDashboard ? apiBrands.length : null);
+  const restaurantsCount = apiTotals.restaurantsCount ?? (apiDashboard ? apiBrands.reduce((s,b)=>s+b.restaurantsCount,0) : null);
+  const branchesCount    = apiTotals.branchesCount    ?? (apiDashboard ? apiBrands.reduce((s,b)=>s+(b.branchesCount ?? 0),0) : null);
+  const activeBranchesCount = apiTotals.activeBranchesCount ?? null;
+  const usersCount       = apiTotals.usersCount       ?? null;
+  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null } | undefined>;
+  const brandsMax      = usage.brands      ? usage.brands.max      : undefined;
+  const restaurantsMax = usage.restaurants ? usage.restaurants.max : undefined;
+  const branchesMax    = usage.branches    ? usage.branches.max    : undefined;
+  const usersMax       = usage.users       ? usage.users.max       : undefined;
+  const subCycle       = apiSub?.billingCycle === "monthly" ? "monthly" : apiSub?.billingCycle === "annual" ? "annual" : null;
+  const contractualHalalas = (apiSub as any)?.priceHalalas ?? null;
+  const nextInvoiceHalalas = (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
+  const rawPriceHalalas = contractualHalalas ?? nextInvoiceHalalas ?? null;
+  const planPrice      = rawPriceHalalas != null ? (Number(rawPriceHalalas) / 100) : null;
+  const planCycleSuffix = subCycle === "monthly" ? t("ر.س/شهر","SAR/mo") : subCycle === "annual" ? t("ر.س/سنة","SAR/year") : t("ر.س","SAR");
+  const daysRemaining = apiSub?.daysRemaining ?? null;
+  const branchCompletionRate = apiKpis.branchCompletionRate != null && Number.isFinite(Number(apiKpis.branchCompletionRate)) ? Number(apiKpis.branchCompletionRate) : null;
+  const branchesAboveTarget  = apiKpis.branchesAboveTarget  != null && Number.isFinite(Number(apiKpis.branchesAboveTarget))  ? Number(apiKpis.branchesAboveTarget)  : null;
+  const salesDeltaLabel = apiKpis.hasPriorSalesBaseline === false
+    ? undefined
+    : apiKpis.salesDeltaVsLastMonthPct != null
+      ? `${Number(apiKpis.salesDeltaVsLastMonthPct) > 0 ? "+" : ""}${apiKpis.salesDeltaVsLastMonthPct}%`
+      : undefined;
+  const formatCap = (used: number | null, max: number | null | undefined) => {
+    const usedText = used != null ? used : "—";
+    if (max === undefined) return `${usedText} / —`;
+    if (max === null) return `${usedText} / ∞`;
+    return used != null ? formatQuota(used, max, lang).label : `— / ${max}`;
+  };
   const statItems:[string,string,string,string][] = [
-    [t("العلامات","Brands"),       `${brandsCount} / ∞`,"",""],
-    [t("المطاعم","Restaurants"),   `${restaurantsCount} / ∞`,"",""],
-    [t("الفروع","Branches"),        formatQuota(branchesCount, branchesMax, lang).label,"",""],
-    [t("المستخدمون","Users"),       formatQuota(usersCount, usersMax, lang).label,"",""],
+    [t("العلامات","Brands"),       formatCap(brandsCount, brandsMax),"",""],
+    [t("المطاعم","Restaurants"),   formatCap(restaurantsCount, restaurantsMax),"",""],
+    [t("الفروع","Branches"),        formatCap(branchesCount, branchesMax),"",""],
+    [t("المستخدمون","Users"),       formatCap(usersCount, usersMax),"",""],
   ];
+
   return (
     <div className="space-y-5" dir={dir}>
       <div className="flex items-start justify-between flex-wrap gap-3">
@@ -2738,13 +2774,41 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
             ) : (
               <span className="text-amber-600 font-medium">{t("بدون اشتراك نشط", "No active plan")} · </span>
             )}
-            {branchesCount} {t("فرع","branches")} · {brandsCount} {t("علامات تجارية","brands")}
+            {branchesCount ?? "—"} {t("فرع","branches")}
+            {activeBranchesCount != null && <> ({activeBranchesCount} {t("نشط","active")})</>}
+            {" · "}{brandsCount ?? "—"} {t("علامات تجارية","brands")}
           </p>
         </div>
         <button onClick={()=>navigate("ca-subscription")} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-bold hover:bg-purple-700 shadow-sm">
           <CreditCard size={14}/> {t("إدارة الاشتراك","Manage Subscription")}
         </button>
       </div>
+      {isDashLoading && !apiDashboard && (
+        <div className="flex items-center justify-center gap-2 py-8 bg-white rounded-xl border border-gray-100 shadow-sm text-center" role="status">
+          <RefreshCw size={18} className="animate-spin text-purple-600" />
+          <p className="text-sm font-semibold text-gray-700">{t("جارٍ تحميل مؤشرات المنشأة…", "Loading company metrics…")}</p>
+        </div>
+      )}
+      {isDashError && !apiDashboard && (
+        <div role="alert" className="p-5 bg-rose-50/70 border border-rose-200 rounded-2xl shadow-sm">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h3 className="font-bold text-rose-900 text-sm">{t("تعذر تحميل لوحة المنشأة", "Failed to load company dashboard")}</h3>
+                <p className="text-xs text-rose-600 mt-0.5">{t("لم يتم عرض أي أرقام مالية افتراضية.", "No default financial figures are shown.")}</p>
+              </div>
+            </div>
+            <button onClick={() => refetchDash()} className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              <RefreshCw size={12} />
+              <span>{t("إعادة المحاولة", "Retry")}</span>
+            </button>
+          </div>
+          <p className="mt-3 bg-white/80 border border-rose-100 rounded-xl p-2.5 text-xs font-mono text-rose-800 break-words" dir="ltr">{getErrorMessage(dashError, lang)}</p>
+        </div>
+      )}
       {!hasActiveSub ? (
         <div className="bg-gradient-to-l from-amber-600 to-amber-700 rounded-2xl p-5 text-white shadow-sm" role="status">
           <div className="flex items-center justify-between flex-wrap gap-4">
@@ -2780,7 +2844,10 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <p className="font-bold text-lg">{apiSub?.planName || (apiDashboard?.company?.plan ? t(PLAN_AR[apiDashboard.company.plan]||apiDashboard.company.plan, apiDashboard.company.plan) : t("الخطة الحالية","Current Plan"))} — {t("نشطة ✅","Active ✅")}</p>
-              <p className="text-white/70 text-sm mt-0.5">{((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd) ? t(`ينتهي في ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)} · متبقي `, `Expires ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)} · `) : t("متبقي ", "Remaining ")}<span className="text-cyan-300 font-bold">{daysRemaining}</span> {t("يوم","days remaining")}</p>
+              <p className="text-white/70 text-sm mt-0.5">
+                {((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd) ? t(`ينتهي في ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`, `Expires ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`) : t("فترة الاشتراك","Subscription period")}
+                {daysRemaining !== null ? <> · {t("متبقي ","Remaining ")}<span className="text-cyan-300 font-bold">{daysRemaining}</span> {t("يوم","days")}</> : <> · <span className="text-cyan-300 font-bold">—</span></>}
+              </p>
               <div className="flex items-center gap-6 mt-3 flex-wrap">
                 {statItems.map(([l,v])=>(
                   <div key={l}><p className="text-white/50 text-xs">{l}</p><p className="font-bold">{v}</p></div>
@@ -2788,36 +2855,44 @@ function CADashboard({ navigate }:{ navigate:(p:string)=>void }) {
               </div>
             </div>
             <div className={dir==="ltr"?"text-left":"text-right"}>
-              <p className="text-3xl font-black">{fmt(planPrice)} <span className="text-base font-normal text-white/60">{t("ر.س/سنة","SAR/year")}</span></p>
-              <button onClick={()=>navigate("ca-subscription")} className="mt-2 px-4 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold border border-white/30">{t("ترقية الخطة ↑","Upgrade Plan ↑")}</button>
+              <p className="text-3xl font-black">{planPrice !== null ? fmt(planPrice) : "—"} {planPrice !== null && <span className="text-base font-normal text-white/60">{planCycleSuffix}</span>}</p>
+              <button onClick={()=>navigate("ca-subscription")} className="mt-2 px-4 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold border border-white/30">{t("تفاصيل الاشتراك","Subscription Details")}</button>
             </div>
           </div>
         </div>
       )}
+      <div role="note" className="px-4 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs flex items-center justify-between flex-wrap gap-2">
+        <span>
+          {t(
+            "مؤشرات مالية أولية (غير معتمدة محاسبياً — POLICY_OPEN): أرقام المبيعات والمصروفات وصافي الربح معروضة وفق مجاميع الفترة الحالية بانتظار اعتماد السياسة المحاسبية.",
+            "Preliminary Financial KPIs (Unapproved Accounting Rule — POLICY_OPEN): Sales, expenses, and net profit show raw period totals pending final accounting policy sign-off."
+          )}
+        </span>
+        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 shrink-0">POLICY_OPEN</span>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <KpiCard label={t("إجمالي المبيعات الشهرية","Monthly Total Sales")} value={`${fmt(Math.round(totalSalesM/1000))}K`} sub={t("ر.س هذا الشهر","SAR this month")} icon={<TrendingUp size={18} className="text-emerald-600"/>} accent="emerald"/>
-        <KpiCard label={t("إجمالي المصروفات","Total Expenses")}            value={`${fmt(Math.round(totalExpM/1000))}K`}   sub={t("ر.س هذا الشهر","SAR this month")} icon={<Wallet size={18} className="text-red-500"/>}      accent="red"/>
-        <KpiCard label={t("صافي الربح","Net Profit")}                       value={`${fmt(Math.round((totalSalesM-totalExpM)/1000))}K`} sub={t("ر.س","SAR")} icon={<BarChart3 size={18} className="text-purple-600"/>} accent="purple"/>
-        <KpiCard label={t("معدل إنجاز الفروع","Branch Completion Rate")}    value={`${branchCompletionRate}%`} sub={t(`${branchesAboveTarget} من ${branchesCount} فرع فوق الهدف`,`${branchesAboveTarget} of ${branchesCount} branches above target`)} icon={<CheckCircle2 size={18} className="text-blue-600"/>} accent="blue"/>
+        <KpiCard label={t("إجمالي المبيعات الشهرية","Monthly Total Sales")} value={formatSarCompact(totalSalesSar, lang)} sub={t("ر.س في الفترة (أولية — غير معتمدة)","SAR in period (preliminary — unapproved)")} delta={salesDeltaLabel} icon={<TrendingUp size={18} className="text-emerald-600"/>} accent="emerald"/>
+        <KpiCard label={t("إجمالي المصروفات","Total Expenses")}            value={formatSarCompact(totalExpSar, lang)}   sub={t("ر.س في الفترة (أولية — غير معتمدة)","SAR in period (preliminary — unapproved)")} icon={<Wallet size={18} className="text-red-500"/>}      accent="red"/>
+        <KpiCard label={t("صافي الربح","Net Profit")}                       value={formatSarCompact(netProfitSar, lang)} sub={t("ر.س (أولية — مجموع الفترة بانتظار الاعتماد المحاسبي)","SAR (preliminary — period sum awaiting accounting rule)")} icon={<BarChart3 size={18} className="text-purple-600"/>} accent="purple"/>
+        <KpiCard label={t("معدل إنجاز الفروع","Branch Completion Rate")}    value={branchCompletionRate != null ? `${branchCompletionRate}%` : "—"} sub={branchesAboveTarget != null && branchesCount != null ? t(`${branchesAboveTarget} من ${branchesCount} فرع فوق الهدف`,`${branchesAboveTarget} of ${branchesCount} branches above target`) : t("بيانات الفروع غير متاحة","Branch metrics unavailable")} icon={<CheckCircle2 size={18} className="text-blue-600"/>} accent="blue"/>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
         {apiBrands.length===0 && (
           <div className="col-span-1 md:col-span-3 bg-white rounded-xl border border-gray-100 shadow-sm p-8 text-center text-gray-400 text-sm">{t("لا توجد بيانات علامات تجارية بعد","No brand data yet")}</div>
         )}
         {apiBrands.map(b=>{
-          const sales=(b.monthlySalesHalalas ?? 0)/100;
-          const target=(b.monthlyTargetHalalas ?? 0)/100;
-          const pct=target>0?Math.round((sales/target)*100):0;
-          const color=b.color ?? "#7C3AED";
+          const sales = b.salesSar;
+          const target = b.targetSar;
+          const pct = b.achievementPct;
           return (
             <div key={b.id} className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold" style={{background:color}}>{b.abbr}</div>
-                <div><p className="font-bold text-gray-800 text-sm">{b.name}</p><p className="text-[10px] text-gray-400">{b.branchesCount ?? 0} {t("فروع","branches")}</p></div>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0" style={{background:b.color}}>{b.abbr}</div>
+                <div className="min-w-0"><p className="font-bold text-gray-800 text-sm truncate">{b.name}</p><p className="text-[10px] text-gray-400">{b.branchesCount ?? "—"} {t("فروع","branches")}</p></div>
               </div>
-              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>{t("المبيعات vs الهدف","Sales vs Target")}</span><span>{pct}%</span></div>
-              <div className="w-full h-2 bg-gray-100 rounded-full mb-2"><div className="h-2 rounded-full" style={{width:`${Math.min(100,pct)}%`,background:color}}/></div>
-              <div className="flex justify-between text-[11px]"><span className="text-gray-500">{fmt(sales)} {t("ر.س","SAR")}</span><span className="text-gray-400">{t("هدف:","Target:")} {fmt(target)}</span></div>
+              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>{t("المبيعات vs الهدف","Sales vs Target")}</span><span>{pct != null ? `${pct}%` : "—"}</span></div>
+              <div className="w-full h-2 bg-gray-100 rounded-full mb-2"><div className="h-2 rounded-full" style={{width:`${pct != null ? Math.min(100, pct) : 0}%`,background:b.color}}/></div>
+              <div className="flex justify-between text-[11px] gap-2"><span className="text-gray-500">{sales != null ? `${fmt(sales)} ${t("ر.س","SAR")}` : "—"}</span><span className="text-gray-400">{t("هدف:","Target:")} {target != null ? fmt(target) : "—"}</span></div>
             </div>
           );
         })}
@@ -2851,22 +2926,23 @@ export function CASubscription() {
       current: hasActiveSub ? (p.isCurrent ?? false) : false,
     };
   });
-  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null }>;
+  const usage = (apiSub?.usage ?? {}) as Record<string, { used: number; max: number | null } | undefined>;
   const branchesUsed = usage.branches?.used ?? 0;
-  const branchesMax  = usage.branches?.max  ?? 0;
+  const branchesMax  = usage.branches ? usage.branches.max : undefined;
   const usersUsed    = usage.users?.used    ?? 0;
-  const usersMax     = usage.users?.max     ?? 0;
-  // T14.4 — storage quota is now `usage.storage {used, max(GB)}` (max null = unlimited).
-  // Fall back to the legacy `storageGB` key for older payloads.
+  const usersMax     = usage.users    ? usage.users.max    : undefined;
+  // T14.4 — storage quota is now `usage.storage {used, max(GB)}` (max null = unlimited, undefined = unknown).
   const storageMeter = usage.storage ?? (usage as any).storageGB;
   const storageUsed  = storageMeter?.used ?? 0;
-  const storageMax   = storageMeter?.max ?? null; // null → unlimited («∞»)
+  const storageMax   = storageMeter ? storageMeter.max : undefined;
   const currentPlan = hasActiveSub ? plansList.find(p => p.isCurrent) : undefined;
   const currentPlanName = apiSub?.planName || (currentPlan ? (lang === "ar" ? (currentPlan.nameAr || currentPlan.name) : (currentPlan.nameEn || currentPlan.name)) : "");
-  const currentPriceAnnualObj = formatPlanPrice(currentPlan?.priceAnnualHalalas, lang);
-  const currentPriceMonthlyObj = formatPlanPrice(currentPlan?.priceMonthlyHalalas, lang);
-  const currentPlanPriceAnnual = currentPriceAnnualObj.formatted;
-  const currentPlanPriceMonthly = currentPriceMonthlyObj.formatted;
+  const subCycle = apiSub?.billingCycle === "monthly" ? "monthly" : apiSub?.billingCycle === "annual" ? "annual" : null;
+  const contractualHalalas = (apiSub as any)?.priceHalalas ?? null;
+  const nextInvoiceCatalogHalalas = (apiSub as any)?.nextInvoice?.amountHalalas ?? null;
+  const catalogHalalasForSub = subCycle === "monthly" ? currentPlan?.priceMonthlyHalalas : subCycle === "annual" ? currentPlan?.priceAnnualHalalas : null;
+  const activePriceObj = formatPlanPrice(contractualHalalas ?? nextInvoiceCatalogHalalas ?? catalogHalalasForSub, lang);
+  const activePriceSource = contractualHalalas != null ? t("تعاقدي","Contractual") : (nextInvoiceCatalogHalalas != null || catalogHalalasForSub != null) ? t("كتالوج","Catalog") : null;
   const SAR = t("ر.س","SAR");
   const perYear = t("سنة","year"); const perMonth = t("شهر","mo");
 
@@ -2951,19 +3027,23 @@ export function CASubscription() {
               <div className="flex items-center gap-2"><span className="font-black text-xl">{t(PLAN_AR[currentPlanName]||currentPlanName, currentPlanName)}</span><Badge className="bg-white/20 text-white text-[10px]">{t("الخطة الحالية","Current Plan")}</Badge></div>
               <p className="text-white/70 text-xs mt-0.5">{((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd) ? t(`ينتهي في ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`, `Expires ${String((apiSub as any)?.expiresAt || apiSub?.currentPeriodEnd).slice(0,10)}`) : t("تجديد سنوي تلقائي","Annual auto-renew")}</p>
             </div>
-            <p className="text-2xl font-black">
-              {billing==="annual"?currentPlanPriceAnnual:currentPlanPriceMonthly}
-              {(!currentPriceAnnualObj.isCustom && !currentPriceMonthlyObj.isCustom) && (
-                <span className="text-sm font-normal text-white/60"> {SAR}/{billing==="annual"?perYear:perMonth}</span>
-              )}
-            </p>
+            <div className={dir==="ltr"?"text-left":"text-right"}>
+              <p className="text-2xl font-black">
+                {activePriceObj.formatted}
+                {!activePriceObj.isCustom && subCycle && (
+                  <span className="text-sm font-normal text-white/60"> {SAR}/{subCycle==="annual"?perYear:perMonth}</span>
+                )}
+              </p>
+              {activePriceSource && <p className="text-[11px] text-white/70">{activePriceSource}</p>}
+            </div>
           </div>
           <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            {([[t("الفروع","Branches"),branchesUsed,branchesMax,"bg-blue-500"],[t("المستخدمون","Users"),usersUsed,usersMax,"bg-purple-500"],[t("التخزين (GB)","Storage (GB)"),storageUsed,storageMax,"bg-emerald-500"]] as [string,number,number|null,string][]).map(([l,u,m,c])=>{
-              const unlimited = m === null || m === undefined;   // T14.4 — unlimited plan → «/∞»
-              const pct = unlimited || Number(m) <= 0 ? 0 : Math.min(100, Math.round((Number(u)/Number(m))*100));
+            {([[t("الفروع","Branches"),branchesUsed,branchesMax,"bg-blue-500"],[t("المستخدمون","Users"),usersUsed,usersMax,"bg-purple-500"],[t("التخزين (GB)","Storage (GB)"),storageUsed,storageMax,"bg-emerald-500"]] as [string,number,number|null|undefined,string][]).map(([l,u,m,c])=>{
+              const unknown = m === undefined;
+              const unlimited = m === null;   // T14.4 — unlimited plan → «/∞»
+              const pct = unknown || unlimited || Number(m) <= 0 ? 0 : Math.min(100, Math.round((Number(u)/Number(m))*100));
               return (
-              <div key={String(l)}><div className="flex justify-between mb-1.5 text-xs font-semibold text-gray-600"><span>{l}</span><span>{u}/{unlimited?"∞":m}</span></div><div className="w-full h-2 bg-gray-100 rounded-full"><div className={`h-2 rounded-full ${c}`} style={{width:`${pct}%`}}/></div></div>
+              <div key={String(l)}><div className="flex justify-between mb-1.5 text-xs font-semibold text-gray-600"><span>{l}</span><span>{u}/{unknown?"—":unlimited?"∞":m}</span></div><div className="w-full h-2 bg-gray-100 rounded-full"><div className={`h-2 rounded-full ${c}`} style={{width:`${pct}%`}}/></div></div>
             );})}
           </div>
         </div>
@@ -3005,11 +3085,9 @@ export function CASubscription() {
                 <ul className="space-y-1.5 mb-5">{p.features.map((f, fi)=><li key={fi} className="flex items-center gap-2 text-xs text-gray-600"><Check size={11} className="text-emerald-500 flex-shrink-0"/>{f}</li>)}</ul>
                 {p.current ? (
                   <div className="w-full py-2 rounded-lg bg-purple-100 text-purple-700 text-xs font-bold text-center">{t("خطتك الحالية ✓","Your Current Plan ✓")}</div>
-                ) : p.price_m === null ? (
-                  <button onClick={()=>contactMut.mutate({ message: t("استفسار عن خطة المؤسسات","Enterprise plan inquiry") })} className="w-full py-2 rounded-lg border-2 border-purple-300 text-purple-700 text-xs font-bold hover:bg-purple-50">{t("تواصل مع المبيعات","Contact Sales")}</button>
                 ) : (
-                  <button onClick={()=>upgradeMut.mutate({ planId: p.id, billingCycle: billing })} className="w-full py-2 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700">
-                    {hasActiveSub ? t("ترقية ↑","Upgrade ↑") : t("اختيار الخطة","Select Plan")}
+                  <button onClick={()=>contactMut.mutate({ message: t(`طلب تعديل الخطة إلى ${PLAN_AR[p.plan]||p.plan} عبر إدارة المنصة`, `Request plan change to ${p.plan} via System Admin`) })} className="w-full py-2 rounded-lg border-2 border-purple-300 text-purple-700 text-xs font-bold hover:bg-purple-50">
+                    {t("طلب عبر إدارة المنصة / المبيعات","Request via System Admin / Sales")}
                   </button>
                 )}
               </div>
@@ -3023,8 +3101,22 @@ export function CASubscription() {
 
 export function CAUsers() {
   const { t, dir, lang } = useCLang();
-  type U = { id:string;name:string;role:string;branch:string;email:string;status:"active"|"inactive";last:string };
-  const { data: apiUsers = [], isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers } = useCompanyUsers();
+  type UStatus = "active" | "inactive" | "archived" | "invited";
+  type U = { id:string;name:string;role:string;roleKey:string;brand:string;branch:string;email:string;phone?:string;status:UStatus;last:string };
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive" | "archived" | "invited">("");
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const { data: usersPage, isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers } = useCompanyUsersPage({
+    search: search.trim() || undefined,
+    roleKey: roleFilter || undefined,
+    status: statusFilter || undefined,
+    page,
+    pageSize,
+  });
+  const apiUsers = usersPage?.items ?? [];
+  const usersMeta = usersPage?.meta ?? { page: 1, pageSize, total: apiUsers.length, totalPages: 1 };
   const { data: apiInvites = [], isLoading: isInvitesLoading, isError: isInvitesError, error: invitesError, refetch: refetchInvites } = useCompanyInvitations();
   const toggleMut = useToggleCompanyUserStatus();
   const inviteMut = useCreateCompanyInvitation();
@@ -3034,17 +3126,20 @@ export function CAUsers() {
   // T14.2 — pending invitations are email-only; no token is exposed by the API.
   const rawInvites = Array.isArray(apiInvites) ? apiInvites : [];
   const pendingInvites = rawInvites.filter(i=>i.status==="pending");
-  const ROLE_AR: Record<string,string> = { head:"رئيس الحسابات", accountant:"محاسب", branch:"مدير فرع", procurement:"مدير مشتريات" };
+  const ROLE_AR: Record<string,string> = { "company-admin":"مدير الشركة", head:"رئيس الحسابات", accountant:"محاسب", branch:"مدير فرع", procurement:"مدير مشتريات" };
   // Driven by GET /company/me/users. No static seed.
   const [localUsers,setLocalUsers]=useState<U[]>([]);
   const rawUsers = Array.isArray(apiUsers) ? apiUsers : [];
   const users: U[] = rawUsers.map((u): U => ({
     id: u.id,
     name: u.name,
-    role: u.roleLabel || u.roleKey,
+    role: u.roleLabel || ROLE_AR[u.roleKey] || u.roleKey,
+    roleKey: u.roleKey,
+    brand: u.brandName || "—",
     branch: u.branchName || "—",
     email: u.email,
-    status: u.status === "active" ? "active" : "inactive",
+    phone: u.phone,
+    status: u.status === "active" ? "active" : u.status === "archived" ? "archived" : u.status === "invited" ? "invited" : "inactive",
     last: u.lastActiveAt || "",
   }));
   const { data: brandLookup = [] } = useLookup("brands");
@@ -3054,7 +3149,6 @@ export function CAUsers() {
 
   // Hooks moved above conditional returns to satisfy React Rules of Hooks (W1-B / R03)
   const [showAdd, setShowAdd] = useState(false);
-  const [search, setSearch] = useState("");
   const [inviteForm, setInviteForm] = useState<{
     name: string;
     email: string;
@@ -3131,18 +3225,43 @@ export function CAUsers() {
       setLocalUsers(p=>p.map(u=>u.id===id?{...u,status:u.status==="active"?"inactive":"active"}:u));
     }
   };
-  const shown=users.filter(u=>!search||u.name.includes(search)||u.role.includes(search));
-  const RB:Record<string,string>={"رئيس الحسابات":"bg-blue-50 text-blue-700 border border-blue-100","محاسب":"bg-purple-50 text-purple-700 border border-purple-100","مدير فرع":"bg-emerald-50 text-emerald-700 border border-emerald-100","مدير مشتريات":"bg-amber-50 text-amber-700 border border-amber-100"};
+  const shown=users;
+  const totalUsersCount = usersMeta.total ?? users.length;
+  const activeUsersCount = usersMeta.activeCount ?? users.filter(u=>u.status==="active").length;
+  const totalPages = Math.max(1, usersMeta.totalPages ?? 1);
+  const RB:Record<string,string>={"مدير الشركة":"bg-red-50 text-red-700 border border-red-100","رئيس الحسابات":"bg-blue-50 text-blue-700 border border-blue-100","محاسب":"bg-purple-50 text-purple-700 border border-purple-100","مدير فرع":"bg-emerald-50 text-emerald-700 border border-emerald-100","مدير مشتريات":"bg-amber-50 text-amber-700 border border-amber-100"};
   return (
     <div className="space-y-5" dir={dir}>
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-800">{t("إدارة المستخدمين","User Management")}</h2>
-          <p className="text-gray-400 text-sm">{users.filter(u=>u.status==="active").length} {t("نشط","active")} · {users.length} {t("مستخدم","users")}</p>
+          <p className="text-gray-400 text-sm" data-testid="ca-users-totals">{activeUsersCount} {t("نشط","active")} · {totalUsersCount} {t("مستخدم","users")}</p>
         </div>
         <Btn variant="primary" onClick={()=>setShowAdd(true)}><Plus size={13}/> {t("إضافة مستخدم","Add User")}</Btn>
       </div>
-      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4"><div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2"><Search size={13} className="text-gray-400"/><input aria-label={t("البحث عن المستخدمين بالاسم أو الدور","Search company users by name or role")} value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("بحث...","Search...")} className="flex-1 text-sm outline-none"/></div></div>
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 flex-1 min-w-[180px]">
+            <Search size={13} className="text-gray-400"/>
+            <input aria-label={t("البحث عن المستخدمين بالاسم أو البريد","Search company users by name or email")} value={search} onChange={e=>{ setSearch(e.target.value); setPage(1); }} placeholder={t("بحث بالاسم أو البريد...","Search by name or email...")} className="flex-1 text-sm outline-none"/>
+          </div>
+          <select aria-label={t("تصفية حسب الدور","Filter by role")} value={roleFilter} onChange={e=>{ setRoleFilter(e.target.value); setPage(1); }} className="text-xs border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-700">
+            <option value="">{t("جميع الأدوار","All Roles")}</option>
+            <option value="company-admin">{t("مدير الشركة","Company Admin")}</option>
+            <option value="head">{t("رئيس الحسابات","Head Accountant")}</option>
+            <option value="accountant">{t("محاسب","Accountant")}</option>
+            <option value="branch">{t("مدير فرع","Branch Manager")}</option>
+            <option value="procurement">{t("مدير مشتريات","Procurement Manager")}</option>
+          </select>
+          <select aria-label={t("تصفية حسب الحالة","Filter by status")} value={statusFilter} onChange={e=>{ setStatusFilter(e.target.value as any); setPage(1); }} className="text-xs border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-700">
+            <option value="">{t("جميع الحالات","All Statuses")}</option>
+            <option value="active">{t("نشط","Active")}</option>
+            <option value="inactive">{t("غير نشط","Inactive")}</option>
+            <option value="archived">{t("مؤرشف","Archived")}</option>
+            <option value="invited">{t("مدعو","Invited")}</option>
+          </select>
+        </div>
+      </div>
       {pendingInvites.length>0&&(
         <div className="bg-white rounded-xl border border-amber-100 shadow-sm overflow-hidden">
           <div className="px-5 py-3 bg-amber-50/60 border-b border-amber-100 flex items-center gap-2"><Send size={13} className="text-amber-600"/><span className="text-xs font-bold text-amber-700">{t("دعوات معلّقة","Pending Invitations")} — {pendingInvites.length}</span></div>
@@ -3160,14 +3279,32 @@ export function CAUsers() {
         </div>
       )}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        {shown.map(u=>(
-          <div key={u.id} className="px-5 py-4 flex items-center gap-4 border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
+        {shown.length===0 ? (
+          <div className="p-8 text-center text-sm text-gray-400">{t("لا توجد نتائج مطابقة","No matching users")}</div>
+        ) : shown.map(u=>{
+          const statusBadgeCls = u.status==="active"
+            ? "bg-emerald-50 text-emerald-700"
+            : u.status==="archived"
+              ? "bg-rose-50 text-rose-700"
+              : u.status==="invited"
+                ? "bg-amber-50 text-amber-700"
+                : "bg-gray-100 text-gray-500";
+          const statusLabel = u.status==="active"
+            ? `● ${t("نشط","Active")}`
+            : u.status==="archived"
+              ? `■ ${t("مؤرشف","Archived")}`
+              : u.status==="invited"
+                ? `◷ ${t("مدعو","Invited")}`
+                : `○ ${t("غير نشط","Inactive")}`;
+          return (
+          <div key={u.id} data-testid="ca-user-row" className="px-5 py-4 flex items-center gap-4 border-b border-gray-50 last:border-0 hover:bg-gray-50/50">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-400 to-blue-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">{u.name[0]}</div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-gray-800 text-sm">{u.name}</span><Badge className={`${RB[u.role]||"bg-gray-50 text-gray-600"} text-[10px]`}>{u.role}</Badge><span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${u.status==="active"?"bg-emerald-50 text-emerald-700":"bg-gray-100 text-gray-400"}`}>{u.status==="active"?`● ${t("نشط","Active")}`:` ○ ${t("غير نشط","Inactive")}`}</span></div>
-              <div className="flex gap-3 mt-0.5"><p className="text-xs text-gray-400" dir="ltr">{u.email}</p>{u.branch!=="—"&&<span className="text-[10px] text-gray-500">{u.branch}</span>}</div>
+              <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-gray-800 text-sm">{u.name}</span><Badge className={`${RB[u.role]||"bg-gray-50 text-gray-600"} text-[10px]`}>{u.role}</Badge><span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${statusBadgeCls}`}>{statusLabel}</span></div>
+              <div className="flex gap-3 mt-0.5"><p className="text-xs text-gray-400" dir="ltr">{u.email}</p>{u.brand!=="—"&&<span className="text-[10px] text-purple-600">{u.brand}</span>}{u.branch!=="—"&&<span className="text-[10px] text-gray-500">{u.branch}</span>}</div>
             </div>
             <div className="flex gap-1.5">
+              {u.status !== "archived" && (
               <button
                 onClick={()=>toggle(u.id)}
                 disabled={toggleMut.isPending}
@@ -3175,11 +3312,12 @@ export function CAUsers() {
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors disabled:opacity-50 ${u.status==="active"?"bg-gray-50 border-gray-200 text-gray-600 hover:bg-red-50 hover:text-red-600":"bg-emerald-50 border-emerald-200 text-emerald-700"}`}>
                 {u.status==="active"?t("إيقاف","Disable"):t("تفعيل","Enable")}
               </button>
+              )}
               <button
                 onClick={()=>{
                   setEditingUser(u);
                   setEditUserName(u.name);
-                  setEditUserPhone((u as any).phone || "");
+                  setEditUserPhone(u.phone || "");
                   setEditUserError(null);
                 }}
                 aria-label={t("تعديل بيانات المستخدم","Edit user details")}
@@ -3188,7 +3326,17 @@ export function CAUsers() {
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
+        {totalPages > 1 && (
+          <div className="px-5 py-3 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600" data-testid="ca-users-pagination">
+            <span>{t("صفحة","Page")} {page} {t("من","of")} {totalPages} ({totalUsersCount} {t("مستخدم","users")})</span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={page <= 1} onClick={()=>setPage(p=>Math.max(1, p-1))} className="px-3 py-1 rounded-lg border border-gray-200 bg-white disabled:opacity-40">{t("السابق","Previous")}</button>
+              <button type="button" disabled={page >= totalPages} onClick={()=>setPage(p=>Math.min(totalPages, p+1))} className="px-3 py-1 rounded-lg border border-gray-200 bg-white disabled:opacity-40">{t("التالي","Next")}</button>
+            </div>
+          </div>
+        )}
       </div>
       {/* CA-F08: Edit User Modal */}
       {editingUser&&(
@@ -3349,7 +3497,7 @@ export function CABranches() {
   const [newMgrUserId, setNewMgrUserId] = useState("");
 
   // Brand → restaurant → branch tree driven entirely by GET /company/me/brands.
-  type BTBranch = { id: string; name: string; city: string; mgr: string; mgrUserId?: string; salesM: number; target: number; reviewStatus?: string };
+  type BTBranch = { id: string; name: string; city: string; mgr: string; mgrUserId?: string; salesM: number | null; target: number | null; pctOfTarget: number | null; status?: string; reviewStatus?: string };
   type BTRest = { id: string; name: string; branches: BTBranch[] };
   type BTBrand = { id: string; name: string; abbr: string; color: string; restaurants: BTRest[] };
   const rawBrandsTree = Array.isArray(apiBrandsTree) ? apiBrandsTree : [];
@@ -3357,12 +3505,26 @@ export function CABranches() {
     id: b.id, name: b.name, abbr: b.abbr ?? (b.name ?? "؟").toString().slice(0, 2), color: b.color ?? "#7C3AED",
     restaurants: (Array.isArray(b.restaurants) ? b.restaurants : []).map((r: any): BTRest => ({
       id: r.id, name: r.name,
-      branches: (Array.isArray(r.branches) ? r.branches : []).map((br: any): BTBranch => ({
-        id: br.id, name: br.name, city: br.city ?? "", mgr: br.managerName ?? "—", mgrUserId: br.managerUserId,
-        salesM: (br.monthlySalesHalalas ?? 0) / 100,
-        target: (br.monthlyTargetHalalas ?? 0) / 100,
-        reviewStatus: br.reviewStatus, // T14.1 — pending_review | approved | rejected
-      })),
+      branches: (Array.isArray(r.branches) ? r.branches : []).map((br: any): BTBranch => {
+        const rawSales = br?.salesMonthHalalas ?? br?.monthlySalesHalalas ?? null;
+        const rawTarget = br?.targetHalalas ?? br?.monthlyTargetHalalas ?? null;
+        const salesM = rawSales != null && Number.isFinite(Number(rawSales)) ? Number(rawSales) / 100 : null;
+        const target = rawTarget != null && Number.isFinite(Number(rawTarget)) ? Number(rawTarget) / 100 : null;
+        const pctOfTarget =
+          br?.pctOfTarget != null && Number.isFinite(Number(br.pctOfTarget))
+            ? Math.round(Number(br.pctOfTarget))
+            : salesM != null && target != null && target > 0
+              ? Math.round((salesM / target) * 100)
+              : null;
+        return {
+          id: br.id, name: br.name, city: br.city ?? "", mgr: br.managerName ?? "—", mgrUserId: br.managerUserId,
+          salesM,
+          target,
+          pctOfTarget,
+          status: br.status,
+          reviewStatus: br.reviewStatus, // T14.1 — pending_review | approved | rejected
+        };
+      }),
     })),
   }));
 
@@ -3398,9 +3560,14 @@ export function CABranches() {
 
   const allBranchesTree: BTBranch[] = brandsTree.flatMap(b => b.restaurants.flatMap(r => r.branches));
   const allRestaurantsCount = brandsTree.reduce((sum, b) => sum + b.restaurants.length, 0);
-  const activeBranchesCount = allBranchesTree.filter(b => b.reviewStatus !== "pending_review" && b.reviewStatus !== "rejected").length;
+  const activeBranchesCount = allBranchesTree.filter(b => {
+    const st = (b.status ?? "active").toLowerCase().trim();
+    const rv = (b.reviewStatus ?? "approved").toLowerCase().trim();
+    return st !== "inactive" && rv !== "pending_review" && rv !== "rejected";
+  }).length;
   const pendingCount = allBranchesTree.filter(b => b.reviewStatus === "pending_review").length;
-  const totalSales = allBranchesTree.reduce((s: number, b: any) => s + b.salesM, 0);
+  const numericBranchSales = allBranchesTree.filter(b => b.salesM != null);
+  const totalSales = numericBranchSales.length > 0 ? numericBranchSales.reduce((s: number, b) => s + (b.salesM ?? 0), 0) : null;
 
   const selectedBrand = brandsTree.find(b => b.id === newBranchBrandId);
   const availableRestaurants = selectedBrand?.restaurants ?? [];
@@ -3543,8 +3710,8 @@ export function CABranches() {
             <div className="space-y-3">
               <div><label className="text-xs font-semibold text-gray-600 block mb-1">{t("المدير الجديد","New Manager")}</label>
                 <select value={newMgrUserId} onChange={e=>setNewMgrUserId(e.target.value)} className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 outline-none focus:border-purple-400">
-                  <option value="">{t("— اختر عضواً —","— Select a member —")}</option>
-                  {(members as any[]).filter(m=>m.status==="active").map((m:any)=><option key={m.id} value={m.id}>{m.name} · {m.roleLabel||m.roleKey}</option>)}
+                  <option value="">{t("— اختر مدير فرع —","— Select a branch manager —")}</option>
+                  {(members as any[]).filter(m=>m.status==="active"&&(m.roleKey??m.role?.key)==="branch").map((m:any)=>{ const uid = m.userId ?? m.id; return <option key={uid} value={uid}>{m.name} · {m.roleLabel||m.roleKey}</option>; })}
                 </select>
               </div>
               <div className="bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 text-[11px] text-blue-700">{t("يجب أن يكون المدير الجديد عضواً نشطاً في الشركة؛ سيُنقل نطاق بياناته للفرع.","The new manager must be an active company member; their data scope moves to this branch.")}</div>
@@ -3555,9 +3722,9 @@ export function CABranches() {
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard label={t("العلامات التجارية","Brands")}           value={String(brandsTree.length)} sub={t("تحت إدارة المجموعة","Under group management")} icon={<Star size={18} className="text-amber-600"/>} accent="amber"/>
-        <KpiCard label={t("إجمالي المطاعم","Total Restaurants")}  value={String(brandsTree.reduce((s,b)=>s+b.restaurants.length,0))} sub={t("مطعم","restaurant")} icon={<Home size={18} className="text-blue-600"/>} accent="blue"/>
+        <KpiCard label={t("إجمالي المطاعم","Total Restaurants")}  value={String(allRestaurantsCount)} sub={t("مطعم","restaurant")} icon={<Home size={18} className="text-blue-600"/>} accent="blue"/>
         <KpiCard label={t("الفروع النشطة","Active Branches")}     value={String(activeBranchesCount)} sub={pendingCount>0?`+${pendingCount} ${t("قيد المراجعة","pending")}`:t("فرع","branches")} icon={<Building2 size={18} className="text-emerald-600"/>} accent="emerald"/>
-        <KpiCard label={t("إجمالي مبيعات شهرية","Monthly Sales")} value={`${fmt(Math.round(totalSales/1000))}K`} sub={t("ر.س","SAR")} icon={<TrendingUp size={18} className="text-purple-600"/>} accent="purple"/>
+        <KpiCard label={t("إجمالي مبيعات شهرية","Monthly Sales")} value={totalSales != null && Number.isFinite(totalSales) ? fmt(Math.round(totalSales)) : "—"} sub={t("ر.س","SAR")} icon={<TrendingUp size={18} className="text-purple-600"/>} accent="purple"/>
       </div>
       <div className="space-y-3">
         {brandsTree.length===0 && (
@@ -3565,12 +3732,16 @@ export function CABranches() {
             <p>{t("لا توجد علامات تجارية بعد. يرجى التواصل مع إدارة المنصة لإنشاء العلامات التجارية والمطاعم.", "No brands registered yet. Please contact Platform Administration to create brands and restaurants.")}</p>
           </div>
         )}
-        {brandsTree.map(brand=>(
+        {brandsTree.map(brand=>{
+          const brandBranches = brand.restaurants.flatMap(r => r.branches);
+          const brandNumericSales = brandBranches.filter(b => b.salesM != null);
+          const brandSalesSum = brandNumericSales.length > 0 ? brandNumericSales.reduce((s, b) => s + (b.salesM ?? 0), 0) : null;
+          return (
           <div key={brand.id} className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
             <button className="w-full px-5 py-4 flex items-center gap-4 hover:bg-gray-50/50" onClick={()=>setExpandedBrand(expandedBrand===brand.id?"":brand.id)}>
               <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold" style={{background:brand.color}}>{brand.abbr}</div>
-              <div className={`flex-1 ${dir==="rtl"?"text-right":"text-left"}`}><p className="font-bold text-gray-800">{brand.name}</p><p className="text-xs text-gray-400">{brand.restaurants.length} {t("مطاعم","restaurants")} · {brand.restaurants.flatMap((r:any)=>r.branches).length} {t("فروع","branches")}</p></div>
-              <div className={dir==="rtl"?"text-left":"text-right"}><p className="font-mono font-bold text-gray-800 text-sm">{fmt(brand.restaurants.flatMap(r=>r.branches).reduce((s,b)=>s+b.salesM,0))} {t("ر.س","SAR")}</p><p className="text-[10px] text-gray-400">{t("مبيعات شهرية","Monthly sales")}</p></div>
+              <div className={`flex-1 ${dir==="rtl"?"text-right":"text-left"}`}><p className="font-bold text-gray-800">{brand.name}</p><p className="text-xs text-gray-400">{brand.restaurants.length} {t("مطاعم","restaurants")} · {brandBranches.length} {t("فروع","branches")}</p></div>
+              <div className={dir==="rtl"?"text-left":"text-right"}><p className="font-mono font-bold text-gray-800 text-sm">{brandSalesSum != null ? `${fmt(brandSalesSum)} ${t("ر.س","SAR")}` : "—"}</p><p className="text-[10px] text-gray-400">{t("مبيعات شهرية","Monthly sales")}</p></div>
               <ChevronDown size={14} className={`text-gray-400 transition-transform ${expandedBrand===brand.id?"rotate-180":""}`}/>
             </button>
             {expandedBrand===brand.id&&(
@@ -3588,17 +3759,17 @@ export function CABranches() {
                       <p className="text-xs font-bold text-gray-500 mb-2">{rest.name}</p>
                       <div className="space-y-2">
                         {rest.branches.map(br=>{
-                          const pct=br.target>0?Math.round((br.salesM/br.target)*100):0;
+                          const pct = br.pctOfTarget;
                           const pending=br.reviewStatus==="pending_review"||br.reviewStatus==="rejected";
                           return (
-                            <div key={br.id} className={`flex items-center gap-4 px-3 py-2.5 rounded-lg ${pending?"bg-amber-50/40":"bg-gray-50"}`}>
+                            <div key={br.id} className={`flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 px-3 py-2.5 rounded-lg ${pending?"bg-amber-50/40":"bg-gray-50"}`}>
                               <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0" style={{background:pending?"#d1d5db":brand.color}}>{(br.city||br.name||"?")[0]}</div>
-                              <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5"><p className="font-semibold text-gray-700 text-xs truncate">{br.name}</p>{reviewBadge(br.reviewStatus)}</div><p className="text-[10px] text-gray-400">{t("م.الفرع:","Mgr:")} {br.mgr} · {br.city}</p></div>
+                              <div className="flex-1 min-w-0"><div className="flex items-center gap-1.5 flex-wrap"><p className="font-semibold text-gray-700 text-xs truncate">{br.name}</p>{reviewBadge(br.reviewStatus)}{br.status==="inactive"&&!pending&&<Badge className="bg-gray-100 text-gray-500 text-[9px]">{t("غير نشط","Inactive")}</Badge>}</div><p className="text-[10px] text-gray-400">{t("م.الفرع:","Mgr:")} {br.mgr} · {br.city}</p></div>
                               {pending ? (
                                 <span className="text-[10px] text-amber-600 flex-shrink-0">{br.reviewStatus==="rejected"?t("لم يُعتمد","Not approved"):t("بانتظار اعتماد الإدارة","Awaiting admin approval")}</span>
                               ) : (<>
-                                <div className="w-28 flex-shrink-0"><div className="flex justify-between text-[10px] text-gray-400 mb-1"><span>{pct}%</span></div><div className="w-full h-1.5 bg-gray-200 rounded-full"><div className={`h-1.5 rounded-full ${pct>=100?"bg-emerald-500":pct>=80?"bg-blue-500":"bg-amber-500"}`} style={{width:`${Math.min(100,pct)}%`}}/></div></div>
-                                <p className="font-mono font-bold text-gray-700 text-xs flex-shrink-0">{fmt(br.salesM)} {t("ر.س","SAR")}</p>
+                                <div className="w-28 flex-shrink-0"><div className="flex justify-between text-[10px] text-gray-400 mb-1"><span>{pct != null ? `${pct}%` : "—"}</span></div><div className="w-full h-1.5 bg-gray-200 rounded-full"><div className={`h-1.5 rounded-full ${(pct ?? 0)>=100?"bg-emerald-500":(pct ?? 0)>=80?"bg-blue-500":"bg-amber-500"}`} style={{width:`${pct != null ? Math.min(100, pct) : 0}%`}}/></div></div>
+                                <div className="text-xs flex-shrink-0 text-end"><p className="font-mono font-bold text-gray-700">{br.salesM != null ? `${fmt(br.salesM)} ${t("ر.س","SAR")}` : "—"}</p><p className="text-[10px] text-gray-400">{t("الهدف:","Target:")} {br.target != null ? fmt(br.target) : "—"}</p></div>
                                 <button onClick={()=>{ setTransferFor({id:br.id,name:br.name}); setNewMgrUserId(br.mgrUserId ?? ""); }} title={t("نقل مدير الفرع","Transfer manager")} className="p-1.5 rounded-lg text-gray-400 hover:bg-purple-50 hover:text-purple-600 flex-shrink-0"><ArrowLeftRight size={13}/></button>
                               </>)}
                             </div>
@@ -3611,7 +3782,8 @@ export function CABranches() {
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -3694,7 +3866,16 @@ function CAModules() {
 
 function CABilling() {
   const { t, dir } = useCLang();
-  const { data: apiInvoicesPage, isLoading: isInvoicesLoading, isError: isInvoicesError, refetch: refetchInvoices } = useBillingInvoices();
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "open" | "overdue" | "void">("all");
+  const [yearFilter, setYearFilter] = useState<string>("");
+  const activeFilter = {
+    page,
+    pageSize: 20,
+    ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+    ...(yearFilter ? { year: Number(yearFilter) } : {}),
+  };
+  const { data: apiInvoicesPage, isLoading: isInvoicesLoading, isError: isInvoicesError, refetch: refetchInvoices } = useBillingInvoices(activeFilter);
   const { data: billingSummary } = useBillingSummary();
   const exportMut = useExportInvoices();
   const downloadPdfMut = useDownloadInvoicePDF();
@@ -3708,8 +3889,13 @@ function CABilling() {
     ? apiInvoicesPage
     : ((apiInvoicesPage as any)?.data ?? []);
   const invoices = apiInvoices.map((i: any) => parseInvoice(i));
-  const totalCountMeta = (apiInvoicesPage as any)?.meta?.total ?? null;
+  const meta = (apiInvoicesPage as any)?.meta ?? {};
+  const totalCountMeta = meta.total ?? null;
+  const totalPages = Math.max(1, Number(meta.totalPages ?? meta.lastPage ?? 1));
+  const currentPage = Number(meta.page ?? meta.currentPage ?? page);
   const kpis = calculateBillingKpis(invoices, billingSummary, totalCountMeta);
+  const currentYear = new Date().getFullYear();
+  const yearOptions = [currentYear, currentYear - 1, currentYear - 2];
 
   const renderStatusBadge = (status: string) => {
     switch (status) {
@@ -3729,11 +3915,11 @@ function CABilling() {
   return (
     <div className="space-y-5" dir={dir}>
       <div><h2 className="text-xl font-bold text-gray-800">{t("الفواتير والمدفوعات","Invoices & Payments")}</h2></div>
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <KpiCard
           label={t("إجمالي المدفوع","Total Paid")}
           value={fmt(kpis.totalPaid)}
-          sub={kpis.isSummaryBasedPaid ? t("إجمالي مدفوعات الشركة (ملخص الحساب)", "Company total (billing summary)") : t(`${kpis.paidCount} فاتورة مدفوعة بالصفحة`, `${kpis.paidCount} paid on page`)}
+          sub={kpis.isSummaryBasedPaid ? t("إجمالي مدفوعات الشركة (أولية — POLICY_OPEN)", "Company total (preliminary — POLICY_OPEN)") : t(`${kpis.paidCount} فاتورة مدفوعة بالصفحة`, `${kpis.paidCount} paid on page`)}
           icon={<Wallet size={18} className="text-emerald-600"/>}
           accent="emerald"
         />
@@ -3773,14 +3959,40 @@ function CABilling() {
         />
       </div>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between flex-wrap gap-3">
           <h3 className="font-bold text-gray-900 text-sm">{t("سجل الفواتير","Invoice History")}</h3>
-          <button
-            onClick={() => exportMut.mutate({}, { onSuccess: (res) => res?.jobId && setExportJobId(res.jobId) })}
-            disabled={Boolean(exportJobId) || invoices.length === 0}
-            className="text-xs text-emerald-700 font-semibold flex items-center gap-1 hover:text-emerald-800 transition-colors disabled:opacity-50">
-            <Download size={11}/> {exportJobId ? t("جاري التحضير...","Preparing...") : t("تصدير","Export")}
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              aria-label={t("تصفية حسب الحالة","Filter by status")}
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value as any); setPage(1); }}
+              className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-700 outline-none focus:border-purple-400"
+            >
+              <option value="all">{t("كل الحالات","All statuses")}</option>
+              <option value="paid">{t("مدفوعة","Paid")}</option>
+              <option value="open">{t("معلقة","Open")}</option>
+              <option value="overdue">{t("متأخرة","Overdue")}</option>
+              <option value="void">{t("ملغاة","Void")}</option>
+            </select>
+            <select
+              aria-label={t("تصفية حسب السنة","Filter by year")}
+              value={yearFilter}
+              onChange={(e) => { setYearFilter(e.target.value); setPage(1); }}
+              className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-700 outline-none focus:border-purple-400"
+            >
+              <option value="">{t("كل السنوات","All years")}</option>
+              {yearOptions.map(y => <option key={y} value={String(y)}>{y}</option>)}
+            </select>
+            <button
+              onClick={() => exportMut.mutate({
+                ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+                ...(yearFilter ? { year: Number(yearFilter) } : {}),
+              }, { onSuccess: (res) => res?.jobId && setExportJobId(res.jobId) })}
+              disabled={Boolean(exportJobId) || invoices.length === 0}
+              className="text-xs text-emerald-700 font-semibold flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 transition-colors disabled:opacity-50">
+              <Download size={11}/> {exportJobId ? t("جاري التحضير...","Preparing...") : t("تصدير","Export")}
+            </button>
+          </div>
         </div>
 
         {isInvoicesLoading ? (
@@ -3801,7 +4013,7 @@ function CABilling() {
           </div>
         ) : (
           invoices.map((inv) => (
-            <div key={inv.id} className="px-5 py-4 flex items-center gap-4 border-b border-gray-50 last:border-0">
+            <div key={inv.id} className="px-5 py-4 flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 border-b border-gray-50 last:border-0">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center flex-shrink-0">
                 <FileText size={16} className="text-emerald-600"/>
               </div>
@@ -3821,6 +4033,31 @@ function CABilling() {
               </button>
             </div>
           ))
+        )}
+        {!isInvoicesLoading && !isInvoicesError && totalPages > 1 && (
+          <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/60 flex items-center justify-between flex-wrap gap-2">
+            <span className="text-xs text-gray-500">
+              {t(`صفحة ${currentPage} من ${totalPages} (الإجمالي: ${kpis.totalCount})`, `Page ${currentPage} of ${totalPages} (Total: ${kpis.totalCount})`)}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+              >
+                {t("السابق", "Previous")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+              >
+                {t("التالي", "Next")}
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>
@@ -4130,22 +4367,65 @@ function CASupport() {
   const { t, dir, lang } = useCLang();
   const { data: apiChannels, isLoading: isChannelsLoading } = useSupportChannels();
   const createTicketMut = useCreateTicket();
+  const replyTicketMut = useReplyToTicket();
+  const closeTicketMut = useCloseTicket();
+  const uploadAttachmentMut = useUploadTicketAttachment();
+
   const submitLockRef = useRef(false);
   const [categoryKey, setCategoryKey] = useState<string>("");
+  const [subjectText, setSubjectText] = useState("");
   const [msgBody, setMsgBody] = useState("");
   const [sent, setSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [ticketPage, setTicketPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [replyBody, setReplyBody] = useState("");
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [downloadingAttId, setDownloadingAttId] = useState<string | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+
+  const ticketsQuery = useSupportTicketsPage({
+    page: ticketPage,
+    pageSize: 10,
+    ...(statusFilter ? { status: statusFilter } : {}),
+  });
+  const ticketDetailQuery = useSupportTicket(selectedTicketId);
+
+  const tickets = ticketsQuery.data?.data ?? [];
+  const ticketsMeta = ticketsQuery.data?.meta ?? { page: 1, pageSize: 10, total: 0, totalPages: 1 };
+  const selectedTicket = ticketDetailQuery.data ?? null;
 
   const rawChannels: any[] = Array.isArray(apiChannels)
     ? apiChannels
     : ((apiChannels as any)?.data ?? []);
   const channels = rawChannels.map((c: any) => parseSupportChannel(c, lang as "ar" | "en"));
 
+  const statusBadge = (status: string) => {
+    switch (status) {
+      case "open":
+        return { cls: "bg-emerald-50 text-emerald-700 border-emerald-200", label: t("مفتوحة", "Open") };
+      case "waiting_customer":
+      case "pending":
+        return { cls: "bg-amber-50 text-amber-700 border-amber-200", label: t("بانتظار ردك", "Waiting Reply") };
+      case "in_progress":
+        return { cls: "bg-blue-50 text-blue-700 border-blue-200", label: t("قيد المعالجة", "In Progress") };
+      case "resolved":
+        return { cls: "bg-purple-50 text-purple-700 border-purple-200", label: t("تم الحل", "Resolved") };
+      case "closed":
+        return { cls: "bg-gray-100 text-gray-600 border-gray-200", label: t("مغلقة", "Closed") };
+      default:
+        return { cls: "bg-gray-100 text-gray-600 border-gray-200", label: status };
+    }
+  };
+
   const handleSend = async () => {
     if (createTicketMut.isPending || submitLockRef.current) return;
     setErrorMessage(null);
     const result = await runSupportTicketSubmit(
-      { category: categoryKey, body: msgBody },
+      { category: categoryKey, subject: subjectText, body: msgBody },
       lang,
       (payload) => createTicketMut.mutateAsync(payload),
       submitLockRef
@@ -4153,9 +4433,65 @@ function CASupport() {
     if (result.success) {
       setSent(true);
       setErrorMessage(null);
+      setTicketPage(1);
     } else {
       setSent(false);
       setErrorMessage(result.error);
+    }
+  };
+
+  const handleReplySubmit = async () => {
+    if (!selectedTicketId || replyTicketMut.isPending) return;
+    const trimmed = replyBody.trim();
+    if (!trimmed) {
+      setReplyError(t("يرجى كتابة نص الرد", "Please enter a reply message"));
+      return;
+    }
+    setReplyError(null);
+    try {
+      await replyTicketMut.mutateAsync({ id: selectedTicketId, body: trimmed });
+      setReplyBody("");
+    } catch (err) {
+      setReplyError(getErrorMessage(err, lang));
+    }
+  };
+
+  const handleCloseTicket = async () => {
+    if (!selectedTicketId || closeTicketMut.isPending) return;
+    try {
+      await closeTicketMut.mutateAsync(selectedTicketId);
+    } catch {
+      // handled by mutation onError toast
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !selectedTicketId || uploadAttachmentMut.isPending) return;
+    setAttachmentError(null);
+    try {
+      await uploadAttachmentMut.mutateAsync({ id: selectedTicketId, file });
+    } catch (err) {
+      setAttachmentError(getErrorMessage(err, lang));
+    }
+  };
+
+  const handleDownloadAttachment = async (attId: string, filename: string, downloadUrl?: string) => {
+    if (!selectedTicketId || downloadingAttId) return;
+    setDownloadingAttId(attId);
+    setAttachmentError(null);
+    try {
+      const apiPath = downloadUrl && downloadUrl.startsWith("/api/v1/")
+        ? downloadUrl.replace(/^\/api\/v1/, "")
+        : `/company/me/support/tickets/${selectedTicketId}/attachments/${attId}/download`;
+      await downloadBlob(apiPath, filename);
+    } catch (err) {
+      const msg = getErrorMessage(err, lang);
+      setAttachmentError(msg);
+      toast.error(msg);
+    } finally {
+      setDownloadingAttId(null);
     }
   };
 
@@ -4223,6 +4559,7 @@ function CASupport() {
             <Btn
               onClick={() => {
                 setSent(false);
+                setSubjectText("");
                 setMsgBody("");
                 setCategoryKey("");
                 setErrorMessage(null);
@@ -4242,6 +4579,7 @@ function CASupport() {
               </div>
             )}
             <select
+              aria-label={t("نوع المشكلة", "Issue type")}
               value={categoryKey}
               onChange={(e) => {
                 setCategoryKey(e.target.value);
@@ -4257,6 +4595,14 @@ function CASupport() {
                 </option>
               ))}
             </select>
+            <input
+              type="text"
+              value={subjectText}
+              onChange={(e) => setSubjectText(e.target.value)}
+              placeholder={t("عنوان التذكرة (اختياري)...", "Ticket subject (optional)...")}
+              disabled={createTicketMut.isPending}
+              className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 outline-none focus:border-purple-400 disabled:bg-gray-50 disabled:text-gray-400"
+            />
             <textarea
               rows={4}
               value={msgBody}
@@ -4286,6 +4632,306 @@ function CASupport() {
           </div>
         )}
       </div>
+
+      {/* Tickets List & Detail */}
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-gray-800 text-sm">{t("تذاكر الدعم", "Support Tickets")}</h3>
+            <p className="text-xs text-gray-400">
+              {t(`إجمالي التذاكر: ${ticketsMeta.total}`, `Total tickets: ${ticketsMeta.total}`)}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={t("تصفية حسب الحالة", "Filter by status")}
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setTicketPage(1);
+              }}
+              className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 outline-none bg-white"
+            >
+              <option value="">{t("كل الحالات", "All statuses")}</option>
+              <option value="open">{t("مفتوحة", "Open")}</option>
+              <option value="waiting_customer">{t("بانتظار ردك", "Waiting Reply")}</option>
+              <option value="resolved">{t("تم الحل", "Resolved")}</option>
+              <option value="closed">{t("مغلقة", "Closed")}</option>
+            </select>
+            <Btn
+              variant="ghost"
+              size="sm"
+              onClick={() => ticketsQuery.refetch()}
+              disabled={ticketsQuery.isFetching}
+            >
+              <RefreshCw size={12} className={ticketsQuery.isFetching ? "animate-spin" : ""} />
+              <span>{t("تحديث", "Refresh")}</span>
+            </Btn>
+          </div>
+        </div>
+
+        {ticketsQuery.isLoading ? (
+          <div className="p-6 text-center text-gray-400 text-sm flex items-center justify-center gap-2">
+            <RefreshCw size={14} className="animate-spin text-purple-600" />
+            <span>{t("جاري تحميل التذاكر...", "Loading tickets...")}</span>
+          </div>
+        ) : ticketsQuery.isError ? (
+          <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={14} className="shrink-0" />
+              <span>{getErrorMessage(ticketsQuery.error, lang)}</span>
+            </div>
+            <Btn variant="ghost" size="sm" onClick={() => ticketsQuery.refetch()}>
+              <RefreshCw size={12} /> {t("إعادة المحاولة", "Retry")}
+            </Btn>
+          </div>
+        ) : tickets.length === 0 ? (
+          <div className="p-8 text-center text-gray-400 text-sm border border-dashed border-gray-200 rounded-xl">
+            {t("لا توجد تذاكر دعم حالياً", "No support tickets found")}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {tickets.map((tkt) => {
+              const badge = statusBadge(tkt.status);
+              const isSelected = selectedTicketId === tkt.id;
+              return (
+                <div
+                  key={tkt.id}
+                  className={`rounded-xl border p-4 transition-colors ${
+                    isSelected ? "border-purple-300 bg-purple-50/30" : "border-gray-100 hover:border-purple-200"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {tkt.publicId && (
+                          <span className="font-mono text-xs text-purple-700 font-semibold" dir="ltr">
+                            {tkt.publicId}
+                          </span>
+                        )}
+                        <Badge className={`text-[10px] border ${badge.cls}`}>{badge.label}</Badge>
+                        {tkt.category && (
+                          <span className="text-[11px] text-gray-400">{tkt.category}</span>
+                        )}
+                      </div>
+                      <p className="font-semibold text-sm text-gray-800 break-words">{tkt.subject}</p>
+                      {tkt.body && (
+                        <p className="text-xs text-gray-500 line-clamp-2 break-words">{tkt.body}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Btn
+                        variant={isSelected ? "primary" : "ghost"}
+                        size="sm"
+                        onClick={() => {
+                          setSelectedTicketId(isSelected ? null : tkt.id);
+                          setReplyError(null);
+                          setAttachmentError(null);
+                        }}
+                      >
+                        <Eye size={12} />
+                        <span>{isSelected ? t("إخفاء", "Hide") : t("التفاصيل", "Details")}</span>
+                      </Btn>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {ticketsMeta.totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs text-gray-500">
+                <span>
+                  {t(
+                    `صفحة ${ticketsMeta.page} من ${ticketsMeta.totalPages}`,
+                    `Page ${ticketsMeta.page} of ${ticketsMeta.totalPages}`
+                  )}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={ticketPage <= 1 || ticketsQuery.isFetching}
+                    onClick={() => setTicketPage((p) => Math.max(1, p - 1))}
+                  >
+                    {t("السابق", "Previous")}
+                  </Btn>
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={ticketPage >= ticketsMeta.totalPages || ticketsQuery.isFetching}
+                    onClick={() => setTicketPage((p) => p + 1)}
+                  >
+                    {t("التالي", "Next")}
+                  </Btn>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Selected Ticket Detail */}
+      {selectedTicketId && (
+        <div className="bg-white rounded-xl border border-purple-200 shadow-sm p-5 space-y-4">
+          {ticketDetailQuery.isLoading ? (
+            <div className="p-6 text-center text-gray-400 text-sm flex items-center justify-center gap-2">
+              <RefreshCw size={14} className="animate-spin text-purple-600" />
+              <span>{t("جاري تحميل تفاصيل التذكرة...", "Loading ticket details...")}</span>
+            </div>
+          ) : ticketDetailQuery.isError || !selectedTicket ? (
+            <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {ticketDetailQuery.error
+                  ? getErrorMessage(ticketDetailQuery.error, lang)
+                  : t("تعذر تحميل التذكرة", "Unable to load ticket")}
+              </span>
+              <Btn variant="ghost" size="sm" onClick={() => ticketDetailQuery.refetch()}>
+                <RefreshCw size={12} /> {t("إعادة المحاولة", "Retry")}
+              </Btn>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedTicket.publicId && (
+                      <span className="font-mono text-xs font-bold text-purple-700" dir="ltr">
+                        {selectedTicket.publicId}
+                      </span>
+                    )}
+                    <Badge className={`text-[10px] border ${statusBadge(selectedTicket.status).cls}`}>
+                      {statusBadge(selectedTicket.status).label}
+                    </Badge>
+                  </div>
+                  <h4 className="font-bold text-base text-gray-800 break-words">{selectedTicket.subject}</h4>
+                  {selectedTicket.body && (
+                    <p className="text-sm text-gray-600 whitespace-pre-wrap break-words">{selectedTicket.body}</p>
+                  )}
+                </div>
+                {selectedTicket.status !== "closed" && (
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    disabled={closeTicketMut.isPending}
+                    onClick={handleCloseTicket}
+                  >
+                    <XCircle size={13} />
+                    <span>{closeTicketMut.isPending ? t("جاري الإغلاق...", "Closing...") : t("إغلاق التذكرة", "Close Ticket")}</span>
+                  </Btn>
+                )}
+              </div>
+
+              {/* Messages */}
+              <div className="space-y-2">
+                <h5 className="text-xs font-bold text-gray-700">{t("المحادثة والردود", "Messages")}</h5>
+                {(selectedTicket.messages ?? []).length === 0 ? (
+                  <p className="text-xs text-gray-400">{t("لا توجد ردود بعد", "No replies yet")}</p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {(selectedTicket.messages ?? []).map((m) => (
+                      <div key={m.id} className="rounded-lg bg-gray-50 border border-gray-100 p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-gray-400">
+                          <span className="font-semibold text-gray-600">
+                            {m.authorType === "agent" ? t("فريق الدعم", "Support") : t("العميل", "Customer")}
+                          </span>
+                          <span dir="ltr">{m.createdAt ? new Date(m.createdAt).toLocaleString() : ""}</span>
+                        </div>
+                        <p className="text-gray-800 whitespace-pre-wrap break-words">{m.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {replyError && (
+                  <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    {replyError}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <textarea
+                    rows={2}
+                    value={replyBody}
+                    onChange={(e) => {
+                      setReplyBody(e.target.value);
+                      if (replyError) setReplyError(null);
+                    }}
+                    placeholder={t("اكتب ردك هنا...", "Write your reply...")}
+                    disabled={replyTicketMut.isPending}
+                    className="flex-1 text-xs border border-gray-200 rounded-xl px-3 py-2 outline-none resize-none focus:border-purple-400 disabled:bg-gray-50"
+                  />
+                  <Btn
+                    variant="primary"
+                    size="sm"
+                    disabled={replyTicketMut.isPending}
+                    onClick={handleReplySubmit}
+                  >
+                    <Send size={12} />
+                    <span>{replyTicketMut.isPending ? t("جاري الإرسال...", "Sending...") : t("إرسال الرد", "Send Reply")}</span>
+                  </Btn>
+                </div>
+              </div>
+
+              {/* Attachments */}
+              <div className="space-y-2 border-t border-gray-100 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h5 className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                    <Paperclip size={12} />
+                    <span>{t("المرفقات", "Attachments")}</span>
+                  </h5>
+                  <div>
+                    <input
+                      ref={attachmentInputRef}
+                      type="file"
+                      className="hidden"
+                      onChange={handleFileChange}
+                    />
+                    <Btn
+                      variant="ghost"
+                      size="sm"
+                      disabled={uploadAttachmentMut.isPending}
+                      onClick={() => attachmentInputRef.current?.click()}
+                    >
+                      <Upload size={12} />
+                      <span>{uploadAttachmentMut.isPending ? t("جاري الرفع...", "Uploading...") : t("إرفاق ملف", "Attach File")}</span>
+                    </Btn>
+                  </div>
+                </div>
+
+                {attachmentError && (
+                  <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                    {attachmentError}
+                  </div>
+                )}
+
+                {(selectedTicket.attachments ?? []).length === 0 ? (
+                  <p className="text-xs text-gray-400">{t("لا توجد مرفقات", "No attachments")}</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(selectedTicket.attachments ?? []).map((att) => (
+                      <div key={att.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText size={13} className="text-purple-600 shrink-0" />
+                          <span className="font-medium text-gray-800 truncate">{att.filename}</span>
+                        </div>
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          disabled={downloadingAttId === att.id}
+                          onClick={() => handleDownloadAttachment(att.id, att.filename, att.downloadUrl)}
+                        >
+                          <Download size={12} />
+                          <span>{downloadingAttId === att.id ? t("جاري التحميل...", "Downloading...") : t("تحميل", "Download")}</span>
+                        </Btn>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

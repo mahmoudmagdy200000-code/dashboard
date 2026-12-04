@@ -130,7 +130,9 @@ export function parseSubscriptionResponse(payload: unknown): (Subscription & Rec
     planName,
     planNameAr: p?.nameAr,
     planNameEn: p?.nameEn,
-    status: s.status ?? "unknown",
+    status: typeof s.status === "string" && s.status.toLowerCase().trim() === "trial"
+      ? "trialing"
+      : (s.status ?? "unknown"),
     billingCycle: s.billingCycle ?? s.billing_cycle ?? "annual",
     currentPeriodStart: s.currentPeriodStart ?? s.current_period_start,
     currentPeriodEnd: s.currentPeriodEnd ?? s.current_period_end ?? "",
@@ -156,7 +158,7 @@ export function hasActiveSubscription(sub: unknown): boolean {
   const s = sub as Record<string, any>;
   if (!s.id || typeof s.id !== "string" || s.id.trim() === "") return false;
   const status = typeof s.status === "string" ? s.status.toLowerCase().trim() : "";
-  return status === "active" || status === "trialing";
+  return status === "active" || status === "trial" || status === "trialing";
 }
 
 /**
@@ -178,21 +180,70 @@ export function parseLookupsResponse(payload: unknown, type = "lookup"): LookupR
 /**
  * Normalizes GET /company/me/users response.
  */
+export interface UsersPageMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  activeCount?: number;
+  inactiveCount?: number;
+  archivedCount?: number;
+  maxUsers?: number | null;
+}
+
 export function parseUsersResponse(payload: unknown): CompanyUser[] {
   const rawList = safeArray<any>(payload, "GET /company/me/users");
-  return rawList.map((u) => ({
-    ...u,
-    id: String(u.id ?? ""),
-    name: String(u.name ?? ""),
-    email: String(u.email ?? ""),
-    roleKey: String(u.roleKey ?? u.role_key ?? u.role ?? ""),
-    roleLabel: u.roleLabel ?? u.role_label,
-    branchIds: Array.isArray(u.branchIds) ? u.branchIds : undefined,
-    brandIds: Array.isArray(u.brandIds) ? u.brandIds : undefined,
-    branchName: u.branchName ?? u.branch_name,
-    status: u.status === "active" ? "active" : u.status === "invited" ? "invited" : "inactive",
-    lastActiveAt: u.lastActiveAt ?? u.last_active_at,
-  }));
+  return rawList.map((u) => {
+    const roleObj = typeof u.role === "object" && u.role !== null ? u.role : null;
+    const roleKey = String(u.roleKey ?? u.role_key ?? roleObj?.key ?? (typeof u.role === "string" ? u.role : "") ?? "");
+    const roleLabel = u.roleLabel ?? u.role_label ?? roleObj?.nameAr ?? roleObj?.nameEn;
+    return {
+      ...u,
+      id: String(u.id ?? ""),
+      userId: u.userId ?? u.user_id ?? undefined,
+      name: String(u.name ?? ""),
+      email: String(u.email ?? ""),
+      phone: u.phone ?? undefined,
+      roleKey,
+      roleLabel,
+      branchIds: Array.isArray(u.branchIds) ? u.branchIds : undefined,
+      brandIds: Array.isArray(u.brandIds) ? u.brandIds : undefined,
+      brandName: u.brandName ?? u.brand_name ?? u.brand?.name,
+      branchName: u.branchName ?? u.branch_name ?? u.branch?.name ?? (u.branchLabel && u.branchLabel !== "—" ? u.branchLabel : undefined),
+      status: u.status === "active"
+        ? "active"
+        : u.status === "archived"
+          ? "archived"
+          : u.status === "invited"
+            ? "invited"
+            : "inactive",
+      lastActiveAt: u.lastActiveAt ?? u.last_active_at ?? u.lastSeenAt,
+    };
+  });
+}
+
+export function parseUsersPageResponse(payload: unknown): { items: CompanyUser[]; meta: UsersPageMeta } {
+  const items = parseUsersResponse(payload);
+  const rawMeta = payload && typeof payload === "object" && !Array.isArray(payload) && (payload as any).meta
+    ? (payload as any).meta
+    : {};
+  const page = Number(rawMeta.page ?? rawMeta.current_page ?? 1) || 1;
+  const pageSize = Number(rawMeta.pageSize ?? rawMeta.per_page ?? 20) || 20;
+  const total = Number(rawMeta.total ?? items.length) || 0;
+  const totalPages = Math.max(1, Number(rawMeta.totalPages ?? rawMeta.last_page ?? Math.ceil(total / pageSize)) || 1);
+  return {
+    items,
+    meta: {
+      page,
+      pageSize,
+      total,
+      totalPages,
+      activeCount: typeof rawMeta.activeCount === "number" ? rawMeta.activeCount : undefined,
+      inactiveCount: typeof rawMeta.inactiveCount === "number" ? rawMeta.inactiveCount : undefined,
+      archivedCount: typeof rawMeta.archivedCount === "number" ? rawMeta.archivedCount : undefined,
+      maxUsers: rawMeta.maxUsers ?? null,
+    },
+  };
 }
 
 /**

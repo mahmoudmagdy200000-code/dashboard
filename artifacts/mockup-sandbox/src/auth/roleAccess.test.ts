@@ -256,6 +256,8 @@ test("actual loadFreshDetail discards a late direct response after access invali
   client.clear();
 });
 
+function noSelectedOperation(id: string | null) { assert.equal(id, null); return {data: undefined}; }
+
 function mountHeadActions(operation:{id:string;moduleKey:string;status:string;reportReview?:unknown}, rejecting=false) {
   const source = ts.createSourceFile("CompanyDashboard.tsx",
     readFileSync(new URL("../components/mockups/asab/CompanyDashboard.tsx",import.meta.url),"utf8"),
@@ -264,7 +266,7 @@ function mountHeadActions(operation:{id:string;moduleKey:string;status:string;re
     && node.name?.text === "useSharedOps");
   assert.ok(declaration);
   const compiled = ts.transpileModule(declaration.getText(source),{
-    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None},
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None,jsx:ts.JsxEmit.React},
   }).outputText;
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   const mutations:string[] = [];
@@ -279,14 +281,14 @@ function mountHeadActions(operation:{id:string;moduleKey:string;status:string;re
     const index=stateIndex++;
     return React.useState(index===2 && rejecting ? operation.id : initial);
   };
-  const useSharedOps = new Function("useQueryClient","useQuery","queryKeys","api",
+  const useSharedOps = new Function("useOperation","useQueryClient","useQuery","queryKeys","api",
     "useApproveOperation","useRejectOperation","useFinalApprove","useBulkFinalApprove",
     "useBulkApprove","useRequestClarification","useRef","useState","useMemo","useLayoutEffect",
     "apiOpToCOp","BRANDS","useRejectionReasons","financialAccessGeneration",
     "registerFinancialRequest","FinancialAccessChangedError","getHeadReviewPolicy",
     "runHeadFinalApproval","headLegacyBulkIds","getSalesActionPolicy","toast","getErrorMessage",
     compiled + "\nreturn useSharedOps;",
-  )(()=>client,()=>({data:{data:[operation]}}),
+  )(noSelectedOperation,()=>client,()=>({data:{data:[operation]}}),
     {operations:()=>["operations","list"],operation:(id:string)=>["operations",id]},api,
     mutation("approve"),mutation("reject"),mutation("final"),mutation("bulk-final"),
     mutation("bulk"),mutation("clarify"),React.useRef,state,React.useMemo,
@@ -479,11 +481,12 @@ test("actual App route boundary blocks a dashboard mount before its mocked query
     "React","useAuth","useState","useRef","useEffect","ensureAuthStyles","getPreviewPath",
     "canOpenDashboard","readEntrySelection","preferredDashboard","chooseGrantedRole","financialAccessFingerprint",
     "prototypeRoles","companyRoles","window","SubscriptionExpiredBanner","PreviewRenderer","discoveredModules",
+    "readCurrentInvitationLink",
     compiled + "\nreturn App;",
   )(React,()=>({user:current,initializing:false,financialTransition,logout:async()=>{}}),
     React.useState,React.useRef,React.useEffect,()=>{},()=>path,
     canOpenDashboard,()=>null,preferredDashboard,chooseGrantedRole,financialAccessFingerprint,
-    prototypeRoles,companyRoles,window,()=>null,PreviewRenderer,{}) as React.ComponentType;
+    prototypeRoles,companyRoles,window,()=>null,PreviewRenderer,{},()=>null) as React.ComponentType;
   assert.match(renderToStaticMarkup(React.createElement(App)),/ليس لديك صلاحية/);
   assert.deepEqual(requests,[],"an admin-only direct URL mounts no accountant dashboard");
   current = companyAdmin;
@@ -617,16 +620,16 @@ test("actual CompanyDashboard operations hook suppresses cached financial rows a
     && node.name?.text === "useSharedOps");
   assert.ok(declaration);
   const compiled = ts.transpileModule(declaration.getText(source),{
-    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None},
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None,jsx:ts.JsxEmit.React},
   }).outputText;
   const configs:Array<{enabled:boolean;queryKey:unknown[];queryFn:()=>Promise<unknown>}> = [];
   const requests:string[] = [];
   const mutation = ()=>({mutate:()=>{},mutateAsync:async()=>{}});
-  const useSharedOps = new Function("useQueryClient","useQuery","queryKeys","api",
+  const useSharedOps = new Function("useOperation","useQueryClient","useQuery","queryKeys","api",
     "useApproveOperation","useRejectOperation","useFinalApprove","useBulkFinalApprove",
     "useBulkApprove","useRequestClarification","useRef","useState","useMemo","useLayoutEffect",
     "apiOpToCOp","BRANDS","useRejectionReasons",compiled + "\nreturn useSharedOps;",
-  )(()=>({getQueryData:()=>undefined}),
+  )(noSelectedOperation,()=>({getQueryData:()=>undefined}),
     (config:{enabled:boolean;queryKey:unknown[];queryFn:()=>Promise<unknown>})=>{
       configs.push(config);
       return {data:{data:[{id:"secret-operation"}]}};
@@ -1249,7 +1252,7 @@ test("Branch Manager routing, stale EntrySelection fallback, default landing on 
       "React", "useAuth", "useState", "useRef", "useEffect", "ensureAuthStyles", "getPreviewPath",
       "canOpenDashboard", "readEntrySelection", "preferredDashboard", "chooseGrantedRole", "financialAccessFingerprint",
       "prototypeRoles", "companyRoles", "window", "SubscriptionExpiredBanner", "PreviewRenderer", "discoveredModules",
-      "ASABLanding",
+      "ASABLanding", "readCurrentInvitationLink",
       compiledApp + "\nreturn App;",
     )(
       React,
@@ -1274,6 +1277,7 @@ test("Branch Manager routing, stale EntrySelection fallback, default landing on 
       },
       {},
       () => React.createElement("div", null, "landing"),
+      () => null,
     ) as React.ComponentType;
     const firstHtml = renderToStaticMarkup(React.createElement(App));
     for (const eff of effects) eff();
