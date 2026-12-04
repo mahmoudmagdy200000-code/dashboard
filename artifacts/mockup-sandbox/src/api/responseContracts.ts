@@ -182,19 +182,25 @@ export function parseLookupsResponse(payload: unknown, type = "lookup"): LookupR
  */
 export function parseUsersResponse(payload: unknown): CompanyUser[] {
   const rawList = safeArray<any>(payload, "GET /company/me/users");
-  return rawList.map((u) => ({
-    ...u,
-    id: String(u.id ?? ""),
-    name: String(u.name ?? ""),
-    email: String(u.email ?? ""),
-    roleKey: String(u.roleKey ?? u.role_key ?? u.role ?? ""),
-    roleLabel: u.roleLabel ?? u.role_label,
-    branchIds: Array.isArray(u.branchIds) ? u.branchIds : undefined,
-    brandIds: Array.isArray(u.brandIds) ? u.brandIds : undefined,
-    branchName: u.branchName ?? u.branch_name,
-    status: u.status === "active" ? "active" : u.status === "invited" ? "invited" : "inactive",
-    lastActiveAt: u.lastActiveAt ?? u.last_active_at,
-  }));
+  return rawList.map((u) => {
+    const roleObj = typeof u.role === "object" && u.role !== null ? u.role : null;
+    const roleKey = String(u.roleKey ?? u.role_key ?? roleObj?.key ?? u.role ?? "");
+    const roleLabel = u.roleLabel ?? u.role_label ?? roleObj?.nameAr ?? roleObj?.nameEn;
+    return {
+      ...u,
+      id: String(u.id ?? ""),
+      userId: u.userId ?? u.user_id ?? undefined,
+      name: String(u.name ?? ""),
+      email: String(u.email ?? ""),
+      roleKey,
+      roleLabel,
+      branchIds: Array.isArray(u.branchIds) ? u.branchIds : undefined,
+      brandIds: Array.isArray(u.brandIds) ? u.brandIds : undefined,
+      branchName: u.branchName ?? u.branch_name,
+      status: u.status === "active" ? "active" : u.status === "invited" ? "invited" : "inactive",
+      lastActiveAt: u.lastActiveAt ?? u.last_active_at,
+    };
+  });
 }
 
 /**

@@ -94,6 +94,7 @@ export interface Subscription {
 
 export interface CompanyUser {
   id: string;
+  userId?: string;
   name: string;
   email: string;
   roleKey: string;
