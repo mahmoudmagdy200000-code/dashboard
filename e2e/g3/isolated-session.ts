@@ -30,17 +30,17 @@ export async function withActor<T>(
   }
 }
 
-export async function openAs(page: Page, role: BrowserRole, session: AdminSession) {
+export async function openAs(page: Page, role: BrowserRole, session: AdminSession, surface = role === 'supplier' ? 'ASABPrototype' : 'CompanyDashboard') {
   const { api, frontend } = isolatedOrigins();
   await page.route('**/*', route => {
     const origin = new URL(route.request().url()).origin;
     return [api, frontend].includes(origin) ? route.continue() : route.abort();
   });
-  await page.addInitScript(({ accessToken, refreshToken, frontend, role }) => {
+  await page.addInitScript(({ accessToken, refreshToken, frontend, role, surface }) => {
     if (location.origin !== frontend) return;
     localStorage.setItem('asab_lang', 'en');
-    localStorage.setItem('asab_entry_selection', JSON.stringify({ slug: role === 'supplier' ? 'asab/ASABPrototype' : 'asab/CompanyDashboard', role }));
+    localStorage.setItem('asab_entry_selection', JSON.stringify({ slug: 'asab/' + surface, role }));
     sessionStorage.setItem('asab.tokens', JSON.stringify({ accessToken, refreshToken }));
-  }, { accessToken: session.accessToken, refreshToken: session.refreshToken, frontend, role });
+  }, { accessToken: session.accessToken, refreshToken: session.refreshToken, frontend, role, surface });
   await page.goto(frontend);
 }

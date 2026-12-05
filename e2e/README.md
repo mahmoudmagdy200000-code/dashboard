@@ -215,3 +215,31 @@ red on the combined Backend candidate. The workbook shows the order price of
 45.00 SAR where invoice reconciliation expects the approved 47.25 SAR price.
 The assertion remains required and independent of the R3-12 ERP eligibility
 results.
+
+### Purchasing decision and receipt variants
+
+Use the same isolated runner to exercise the added scenarios.
+
+```bash
+ASSAB_BACKEND_DIR=/path/to/Assab bash e2e/g3/run-local.sh purchase-r3.spec.ts
+```
+
+The supplier directory creates external supplier C through the accountant
+interface with a synthetic orderable email. The available procurement item
+form has no controls for the supplier or SKU, so Laravel creates the item
+link. Both branches then read back the same catalog and supplier IDs and
+quantity-specific quotes.
+
+Direct purchase price decisions exercise the five-percent and capped limits,
+including escalation and replay. The populated supplier view and acceptance
+use Chromium. Receiving, financial approvals and ERP eligibility use
+authenticated Laravel APIs. The procurement VAT scenario checks all three
+stock postings and exact invoice and ERP amounts.
+
+The split-receipt case verifies each persisted receipt, one posting for each
+batch, and monthly cost through a read-only SQLite query restricted to the
+disposable database. The late-cost case closes the monthly cost period
+through the Head Accountant after final approval of an inventory count. It
+checks the late delta and compares the stored period and movements before and
+after the attempted reopen. Native and shared Staging results are recorded
+separately.

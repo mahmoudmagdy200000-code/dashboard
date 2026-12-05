@@ -88,6 +88,26 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
         'module_keys' => [],
     ]);
 
+    $owner = Modules\Admin\Models\AsabUser::create([
+        'company_id' => $manifest['companyId'],
+        'name' => '[HARNESS] Purchasing Brand Owner',
+        'email' => $namespace.'.purchasing-owner@fixture.invalid',
+        'password' => $password,
+        'status' => 'active',
+    ]);
+    $owner->companyMemberships()->create([
+        'company_id' => $manifest['companyId'],
+        'role_key' => 'brand-owner',
+        'brand_id' => $manifest['brandId'],
+        'status' => 'active',
+        'accepted_at' => now(),
+    ]);
+    $owner->roleAssignments()->create([
+        'role_key' => 'brand-owner',
+        'scope' => 'brand',
+        'brand_ids' => [$manifest['brandId']],
+    ]);
+
     // Supplier identities only. Catalog products and prices are created through the UI.
     foreach (['a', 'b'] as $tag) {
         $email = $namespace.'.supplier-'.$tag.'@fixture.invalid';
