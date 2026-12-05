@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 20175)
-Total output lines: 1608
-
 [
   {
     "family": "staging_31",
@@ -843,7 +840,22 @@ Total output lines: 1608
     "test_layer": "historic API/UI/isolated (no current staging attestation)",
     "current_reference": "COR-02",
     "required_next_action": "Map to current 2026-12-05 scenarios and current BR v3.5; run/stage; do not double-count",
-    "priority":…175 tokens truncated…فظ الأصل وعدم تعديل مبلغ التسليم المؤكد",
+    "priority": "P1",
+    "rule": "COR-02",
+    "expected": "يظل التصحيح متاحًا دون تصعيد أو تجاوز رفض تلقائي",
+    "status": "NOT_RUN"
+  },
+  {
+    "family": "BR_v3_5_AC_69",
+    "id": "AC-19",
+    "title": "حفظ الأصل وعدم تعديل مبلغ التسليم المؤكد",
+    "existing_coverage": "UNMAPPED_IN_HISTORIC_PLAYWRIGHT_TRACEABILITY",
+    "test_layer": "historic API/UI/isolated (no current staging attestation)",
+    "current_reference": "CASH-14, COR-01",
+    "required_next_action": "Map to current 2026-12-05 scenarios and current BR v3.5; run/stage; do not double-count",
+    "priority": "P1",
+    "rule": "CASH-14، COR-01",
+    "expected": "حفظ الأصل وعدم تعديل مبلغ التسليم المؤكد",
     "status": "NOT_RUN"
   },
   {
