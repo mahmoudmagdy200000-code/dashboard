@@ -91,7 +91,7 @@ test('EMP-01-UI accountant posts one advance and downloads the reconciled employ
         scenarioId: 'EMP-01-UI', layer: 'browser-real-api', role: 'accountant',
         actorId: accountant.user.id, employeeId: id, operationId: movement.ref,
         beforeHalalas: before.body.balance, afterHalalas: after.body.balance,
-        movementCount: after.body.movementCount, workbookEndingSar: rows[2][6],
+        movementCount: after.body.movementCount, workbookEndingSar: rows[2]?.[6],
         stockMovement: 'not applicable to employee ledger',
       }),
     });
