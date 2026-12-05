@@ -2,5 +2,11 @@ node_modules/
 reports/
 .env*
 !.env.example
+!.env.uat.example
 playwright-report/
 test-results/
+/uat.config.json
+/uat-reports/
+/.uat-runs/
+/.env.uat
+/release-readiness.json
