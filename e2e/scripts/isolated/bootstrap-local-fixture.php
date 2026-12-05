@@ -60,7 +60,40 @@ if ($connection->getDriverName() !== 'sqlite' || realpath($connection->getDataba
 }
 
 (new Modules\Admin\Database\Seeders\AsabRolePermissionSeeder())->run();
-$manifest = app(Modules\Admin\Services\Testing\StagingHarnessProvisioner::class)->provision($namespace, $password);
+$provisioner = app(Modules\Admin\Services\Testing\StagingHarnessProvisioner::class);
+$manifest = $provisioner->provision($namespace, $password);
+$secondary = $provisioner->provision($namespace.'-b', $password);
+if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
+    $buyer = new Modules\Admin\Models\AsabUser;
+    $buyer->forceFill([
+        'company_id' => $manifest['companyId'],
+        'name' => '[HARNESS] Procurement',
+        'email' => $namespace.'.procurement@fixture.invalid',
+        'password' => $password,
+        'status' => 'active',
+    ])->save();
+    $buyer->companyMemberships()->create([
+        'company_id' => $manifest['companyId'],
+        'role_key' => 'procurement',
+        'brand_id' => $manifest['brandId'],
+        'status' => 'active',
+        'accepted_at' => now(),
+    ]);
+    $buyer->roleAssignments()->create([
+        'role_key' => 'procurement',
+        'scope' => 'brand',
+        'brand_ids' => [$manifest['brandId']],
+        'restaurant_ids' => [$manifest['restaurantId']],
+        'branch_ids' => [$manifest['branchId']],
+        'module_keys' => [],
+    ]);
+}
+
+
+// The lifecycle starts after activation. This is confined to the disposable database.
+Modules\BranchManagers\Models\BranchManager::query()
+    ->findOrFail($manifest["branchManagerId"])
+    ->forceFill(["is_first_login" => false])->save();
 
 $cashier = Modules\Cashier\Models\Cashier::query()->findOrFail($manifest['legacyDependencies']['cashierId']);
 $employee = app(Modules\Admin\Services\MobileCashierMirrorService::class)->mirror($cashier);
@@ -73,8 +106,18 @@ $aggregator = Modules\Aggregator\Models\Aggregator::query()->firstOrCreate(
 // Mode B only: extra synthetic shift templates so regression scenarios each get
 // their own (cashier, template, date) slot. Staging fixtures do NOT have these;
 // regression tests that need them report BLOCKED there.
+$clock = now(config('app.timezone', 'Asia/Riyadh'));
+$clock = $clock->hour === 23 ? $clock->copy()->setTime(22, 45) : $clock;
+$primary = Modules\Shift\Models\Shift::query()->findOrFail($manifest['legacyDependencies']['shiftTemplateId']);
+$primary->forceFill([
+    'start_time' => $clock->format('H:i:s'),
+    'end_time' => $clock->copy()->addMinutes(20)->format('H:i:s'),
+])->save();
 $regressionTemplates = [];
-foreach ([['[E2E-REG] 16:00-20:00', '16:00:00', '20:00:00'], ['[E2E-REG] 20:00-23:59', '20:00:00', '23:59:00']] as [$name, $start, $end]) {
+foreach ([30, 60] as $index => $offset) {
+    $name = '[E2E-REG] '.($index + 1);
+    $start = $clock->copy()->addMinutes($offset)->format('H:i:s');
+    $end = $clock->copy()->addMinutes($offset + 20)->format('H:i:s');
     $tpl = Modules\Shift\Models\Shift::query()->firstOrNew(['branch_id' => $manifest['branchId'], 'name' => $name]);
     $tpl->forceFill(['start_time' => $start, 'end_time' => $end, 'is_active' => true, 'opening_float' => '0.00'])->save();
     $regressionTemplates[] = $tpl->id;
@@ -86,6 +129,7 @@ echo json_encode([
     'namespace' => $manifest['namespace'],
     'companyId' => $manifest['companyId'],
     'branchId' => $manifest['branchId'],
+    'secondary' => array_intersect_key($secondary, array_flip(['namespace', 'companyId', 'branchId'])),
     'branchManagerId' => $manifest['branchManagerId'],
     'cashierId' => $manifest['legacyDependencies']['cashierId'],
     'shiftTemplateId' => $manifest['legacyDependencies']['shiftTemplateId'],
@@ -94,3 +138,4 @@ echo json_encode([
     'definitionSha256' => $manifest['definitionSha256'],
     'plaintextCredentialIncluded' => false,
 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES).PHP_EOL;
+
