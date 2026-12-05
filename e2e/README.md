@@ -124,3 +124,30 @@ Reports: `reports/<project>/{html,junit.xml,results.json,artifacts}` (default `r
 3. The fixture cashier needs its Employee mirror (`php artisan asab:mirror-mobile-cashiers`) or the SHF bridge skips the shift (`CASHIER_NOT_MIRRORED`).
 4. At least one active aggregator must exist (apps 25 SAR needs `aggregator_id`).
 5. The fixture branch-manager must not be stuck on a forced first-login reset (mobile login 403).
+
+
+## Full-cycle acceptance
+
+The refreshed transfer suite shares this package's existing API clients, role guards,
+money helpers and page objects. The acceptance spec records 31 case rows and stops
+financial progression on the first uncertain result.
+
+- Gate A runs `npm ci`, `npm run typecheck` and `npm run test:unit`. For the legacy
+  real API lifecycle run `npm run test:isolated` with a local pinned backend checkout.
+  The loopback dashboard regressions in `browser-mocked` exercise browser behavior
+  with simulated API responses. Legacy fixture-specific journeys use `legacy-local-uat`.
+- Gate B uses `npm run acceptance -- --read-only` with the synthetic fixture config
+  and deployed-sha evidence documented in the handoff.
+- Gate C uses `npm run acceptance` only after explicit authorization. Supply the
+  namespace in `ASSAB_UAT_ALLOW_WRITES`, the permitted hostname in
+  `ASSAB_E2E_ALLOWED_API_HOSTS` and the exact Riyadh-date acknowledgement in
+  `ASSAB_E2E_FINANCIAL_ACK`. Preserve the write journal and reconcile an uncertain
+  write before attempting another run.
+- Generate the combined report with
+  `node scripts/release-readiness.mjs <acceptance-summary.json-or-> <native-report.json-or->`.
+  Exit 2 indicates incomplete release evidence. The current importer recognizes
+  the 31-case orchestrator and four native checks. R3 and v3.5 AC rows require
+  direct evidence adapters before a full release can pass.
+
+`traceability/scenarios.json` preserves the reference families. Their denominators
+overlap. `traceability/screen-matrix.csv` indexes the separate Studio surfaces.

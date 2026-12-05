@@ -62,6 +62,11 @@ if ($connection->getDriverName() !== 'sqlite' || realpath($connection->getDataba
 (new Modules\Admin\Database\Seeders\AsabRolePermissionSeeder())->run();
 $manifest = app(Modules\Admin\Services\Testing\StagingHarnessProvisioner::class)->provision($namespace, $password);
 
+// The lifecycle starts after activation. This is confined to the disposable database.
+Modules\BranchManagers\Models\BranchManager::query()
+    ->findOrFail($manifest["branchManagerId"])
+    ->forceFill(["is_first_login" => false])->save();
+
 $cashier = Modules\Cashier\Models\Cashier::query()->findOrFail($manifest['legacyDependencies']['cashierId']);
 $employee = app(Modules\Admin\Services\MobileCashierMirrorService::class)->mirror($cashier);
 
@@ -94,3 +99,4 @@ echo json_encode([
     'definitionSha256' => $manifest['definitionSha256'],
     'plaintextCredentialIncluded' => false,
 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES).PHP_EOL;
+
