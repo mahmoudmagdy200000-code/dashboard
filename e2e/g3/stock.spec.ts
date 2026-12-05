@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -109,8 +110,12 @@ test('FIX-01 / UAT-FA-11/12 — download, inspect, fill and selectively import a
   await template.saveAs(templatePath);
   execFileSync('php', [fileURLToPath(new URL('./prepare-asset-workbook.php', import.meta.url)), templatePath, destination, branchId, prefix]);
 
-  const previewed = page.waitForResponse(r => new URL(r.url()).pathname === importApi + '/preview');
-  await page.locator('#asab-asset-import-input').setInputFiles(destination);
+  const previewed = page.waitForResponse(r => new URL(r.url()).pathname === importApi + '/preview', { timeout: 18_000 });
+  await page.locator('#asab-asset-import-input').setInputFiles({
+    name: 'fixture.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: readFileSync(destination),
+  });
   const preview = await previewed;
   expect(preview.status()).toBe(201);
   const { batchId, summary } = await preview.json();
