@@ -14,7 +14,7 @@ test('A10 synthetic tenants see their own branches only', async () => {
   const origin = new URL(env.apiOrigin!);
   expect(origin.hostname).toBe('127.0.0.1');
 
-  for (const [own, other] of [[fixture, fixture.secondary], [fixture.secondary, fixture]]) {
+  for (const [own, other] of [[fixture, fixture.secondary], [fixture.secondary, fixture]] as const) {
     let session: AdminSession | undefined;
     try {
       const login = await loginAdmin(origin.origin, fixtureEmail(own.namespace, 'accountant'), env.password!);
