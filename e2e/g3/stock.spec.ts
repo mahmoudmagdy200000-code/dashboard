@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type Page } from '@playwright/test';
 import { CompanyShell } from '../src/ui/dashboard';
@@ -85,4 +87,52 @@ test('INV-04 — accountant switches between monthly and daily inventory reviews
   expect(res.status()).toBe(200);
   expect(Array.isArray((await res.json()).branches)).toBe(true);
   await expect(page.getByRole('heading', { name: /Daily — stock equation|الجرد اليومي —/ })).toBeVisible();
+});
+
+test('FIX-01 / UAT-FA-11/12 — download, inspect, fill and selectively import an XLSX template', async ({ accountant: page }, info) => {
+  const prefix = 'G3 workbook ' + randomUUID();
+  const reg = '/api/v1/accountant/assets';
+  const importApi = '/api/v1/company/me/assets/import';
+  const opened = page.waitForResponse(r => new URL(r.url()).pathname === reg);
+  await new CompanyShell(page).go('Fixed Assets', 'الأصول الثابتة');
+  const { meta } = await (await opened).json();
+  expect(meta.branches).toHaveLength(1);
+  const branchId = meta.branches[0].id;
+
+  await page.getByRole('button', { name: /Import from Excel|استيراد من Excel/ }).click();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'XLSX', exact: true }).click();
+  const template = await downloaded;
+  expect(template.suggestedFilename()).toMatch(/\.xlsx$/i);
+  const destination = info.outputPath('fixture.xlsx');
+  const templatePath = info.outputPath('template.xlsx');
+  await template.saveAs(templatePath);
+  execFileSync('php', [fileURLToPath(new URL('./prepare-asset-workbook.php', import.meta.url)), templatePath, destination, branchId, prefix]);
+
+  const previewed = page.waitForResponse(r => new URL(r.url()).pathname === importApi + '/preview');
+  await page.locator('#asab-asset-import-input').setInputFiles(destination);
+  const preview = await previewed;
+  expect(preview.status()).toBe(201);
+  const { batchId, summary } = await preview.json();
+  expect(summary.parsedRows).toBe(3);
+  const row = (suffix: string) => page.getByRole('row').filter({ has: page.getByText(prefix + suffix, { exact: true }) }).getByRole('checkbox');
+  await expect(row(' selected')).toBeChecked();
+  await expect(row(' invalid')).toBeDisabled();
+  await row(' unselected').uncheck();
+
+  const confirmed = page.waitForResponse(r => new URL(r.url()).pathname === importApi + '/' + batchId + '/confirm');
+  await page.getByRole('button', { name: /Confirm Import & Notify|تأكيد الاستيراد وإرسال/ }).click();
+  const imported = await confirmed;
+  expect(imported.status()).toBe(201);
+  const { createdAssets } = await imported.json();
+  expect(createdAssets).toHaveLength(1);
+  expect(createdAssets[0]).toMatchObject({ name: prefix + ' selected', costHalalas: 1234, status: 'pending_branch' });
+  await page.getByRole('button', { name: /Return to Asset Registry|العودة إلى سجل الأصول/ }).click();
+  const readback = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return url.pathname === reg && url.searchParams.get('search') === prefix;
+  });
+  await page.getByPlaceholder(/Asset name, code or custodian|اسم الأصل أو الكود/).fill(prefix);
+  expect((await (await readback).json()).data.map((asset: { id: string }) => asset.id)).toEqual([createdAssets[0].id]);
+  await expect(page.getByText(prefix + ' selected', { exact: true })).toBeVisible();
 });
