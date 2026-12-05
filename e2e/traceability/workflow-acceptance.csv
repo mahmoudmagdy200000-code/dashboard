@@ -38,3 +38,8 @@ PUR-E2E-17-S/T-LISTS,laravel-http,yes,yes,yes,yes,no,no,no,own-order listing and
 PUR-E2E-19-SPLIT-REPLAY,browser-real-api,yes,yes,yes,yes,no,no,no,two receipt IDs and identical replay with movement and monthly cost readback
 PUR-E2E-12-D-AT-CAP,browser-real-api,yes,yes,yes,yes,no,no,no,branch manager decision at exact SAR 100 cap
 PUR-E2E-12-D-COMBINED-EXCESS,browser-real-api,yes,yes,yes,yes,no,no,no,combined variance and single release of reserved stock
+PUR-E2E-09-SHORTAGE,browser-real-api,yes,yes,yes,yes,no,no,no,accept-as-is posts three of four units and pays 13500 halalas after accountant and head review
+PUR-E2E-12-D-CORRECTION,browser-real-api,yes,yes,yes,yes,no,no,no,price rejection and corrected invoice and head return to review followed by reapproval without an extra stock posting
+PUR-E2E-16-CREDIT,browser-real-api,yes,yes,yes,yes,no,no,no,physical credit and cash refund release one unit each; signed finance and cumulative DEC-01 approvals verified
+PUR-E2E-17-AUTHORIZED-EVIDENCE,browser-real-api,yes,yes,yes,yes,no,no,no,authorized accountant opens invoice attachment viewer; authenticated download matches fixture bytes; full cross-scope detail and download coverage pending
+INV-POST-APPROVAL-RECOUNT,browser-real-api,yes,yes,yes,yes,no,no,no,real count approval then accountant-only correction with actor audit and one negative quantity movement

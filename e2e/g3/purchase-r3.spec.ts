@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { pngProof } from '../src/acceptance/finance';
 import { expect, test, type Page } from '@playwright/test';
 import { expectLogin, loginAdmin, loginMobile, logoutAdmin, logoutMobile } from '../src/api/auth';
 import { branchCatalogue, linkedMobileItem } from '../src/acceptance/catalogue';
 import { env } from '../src/env';
 import { CompanyShell } from '../src/ui/dashboard';
+import { correctDailyCount } from './inventory-correction';
+import { physicalCredit, purchaseFinance } from './purchase-closeout';
 import { isolatedOrigins, openAs, withActor } from './isolated-session';
 
 function purchaseCosts(itemId: string, period: string) {
@@ -202,6 +205,7 @@ type ReceiptVariant = {
   scenarioId: string;
   checkWorkbook: boolean;
   outcome?: string;
+  closeout?: 'shortage' | 'correction' | 'credit' | 'inventory';
   aggregateVat?: boolean;
   splitReceipt?: boolean;
   lateCost?: boolean;
@@ -210,11 +214,19 @@ type ReceiptVariant = {
 };
 
 const receiptVariants: ReceiptVariant[] = [
+  { path: 'D', scenarioId: 'PUR-E2E-09-SHORTAGE', checkWorkbook: false, closeout: 'shortage',
+    outcome: 'accept the shortage and approve only the three received units' },
+  { path: 'D', scenarioId: 'PUR-E2E-12-D-CORRECTION', checkWorkbook: false, closeout: 'correction',
+    outcome: 'reject the price and resubmit the corrected invoice without another stock posting' },
+  { path: 'D', scenarioId: 'PUR-E2E-16-CREDIT', checkWorkbook: false, closeout: 'credit',
+    outcome: 'review a credit note and deduct one unit on physical handover' },
   { path: 'D', scenarioId: 'PUR-E2E-12-D', checkWorkbook: false },
   { path: 'P', scenarioId: 'PUR-E2E-12-P', checkWorkbook: false },
   { path: 'D', scenarioId: 'PUR-E2E-18', checkWorkbook: true, outcome: 'reconcile a final-approved invoice with the live workbook' },
   { path: 'D', scenarioId: 'PUR-E2E-12-D-DEC02-LATE-COST', checkWorkbook: false, lateCost: true,
     outcome: 'close the approved inventory cost period before a late invoice' },
+  { path: 'D', scenarioId: 'INV-POST-APPROVAL-RECOUNT', checkWorkbook: false, closeout: 'inventory',
+    outcome: 'authorize a daily inventory recount and post its signed correction' },
   { path: 'D', scenarioId: 'PUR-E2E-19-SPLIT-REPLAY', checkWorkbook: false, splitReceipt: true,
     outcome: 'receive two batches and replay the first without another stock posting' },
   { path: 'P', scenarioId: 'PUR-E2E-12-P-DEC03-AGGREGATE', checkWorkbook: false, aggregateVat: true },
@@ -230,8 +242,8 @@ const receiptVariants: ReceiptVariant[] = [
 ];
 
 for (const { path, scenarioId, outcome = 'live order, physical receipt, price decision and ERP eligibility',
-  checkWorkbook, boundary, aggregateVat, splitReceipt, lateCost, combinedExcess } of receiptVariants) {
-  test(scenarioId + ' — ' + outcome, async ({ page }, info) => {
+  checkWorkbook, closeout, boundary, aggregateVat, splitReceipt, lateCost, combinedExcess } of receiptVariants) {
+  test(scenarioId + ' — ' + outcome, async ({ page, browser }, info) => {
     const { api, password } = isolatedOrigins();
     // Earlier company-settings coverage deliberately changes this fixture's policy.
     // Set the documented DEC-01 baseline before exercising the exact 5% route.
@@ -247,7 +259,7 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
     const manager = expectLogin('fixture manager', await loginMobile(api, 'branch-manager',
       env.namespace + '.branch-manager@fixture.invalid', password));
     const escalated = boundary !== undefined && boundary.variance > boundary.limit;
-    const owner = escalated ? expectLogin('fixture brand owner', await loginAdmin(api,
+    const owner = escalated || closeout === 'credit' ? expectLogin('fixture brand owner', await loginAdmin(api,
       env.namespace + '.purchasing-owner@fixture.invalid', password)) : undefined;
     if (owner) {
       expect(owner.user.companyId).toBe(env.companyId);
@@ -292,7 +304,7 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
       };
       const beforeStock = await stockQuantity();
       expect(beforeStock).toBe(0);
-      const lines = products.map(entry => ({ item_id: linkedMobileItem(catalogue, entry), quantity: splitReceipt || combinedExcess ? 10 : 1 }));
+      const lines = products.map(entry => ({ item_id: linkedMobileItem(catalogue, entry), quantity: closeout ? 4 : splitReceipt || combinedExcess ? 10 : 1 }));
       const source = path === 'P' ? { purchase_officer: [{ items: lines }] } : {
         direct_supplier: [{ supplier_id: offerRow.supplier_id, quality_level: 'standard', notification_channels: ['email'], items: lines }],
       };
@@ -427,6 +439,139 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
             receiptIds: [first.body.data.id, second.body.data.id], replayReceiptId: replay.body.data.id,
             stock: [0, 4, 4, 10], receiptsValueHalalas: [4800, 7200], movements: finalCosts.movements, monthlyCost: finalCosts.monthly }),
         });
+        return;
+      }
+      if (closeout) {
+        const quantity = closeout === 'shortage' ? 3 : 4;
+        const receiving = 'purchase/receiving/orders/' + order.id + '/start';
+        const reference = 'R3-CLOSE-' + suffix;
+        const invoiceData = (price: string, invoiceNumber: string) => ({
+          invoice_number: invoiceNumber, invoice_date: today, tax_rate: 0,
+          invoice_lines: [{ purchase_order_item_id: line.id, unit_price: price }],
+        });
+        const request = {
+          items: [{ item_id: line.id, quantity_received: quantity, quality: 'normal' }],
+          ...(closeout === 'correction' ? { document_type: 'delivery_note' } : {
+            document_type: 'invoice', invoice_data: invoiceData('45.00', reference),
+            ...(closeout === 'shortage' && { variance: { action: 'accept' } }),
+          }),
+        };
+        const receiptKey = randomUUID();
+        const received = await manager.api.post(receiving, request, receiptKey);
+        expect(received.status, received.code).toBe(201);
+        const receiptId = received.body.data.id;
+        const replayed = await manager.api.post(receiving, request, receiptKey);
+        expect(replayed.status, replayed.code).toBe(201);
+        expect(replayed.body.data.id).toBe(receiptId);
+        expect(await stockQuantity()).toBe(quantity);
+        const receiptPath = 'purchase/receiving/' + receiptId;
+        const cost = () => purchaseCosts(itemId, today.slice(0, 7));
+        const baseline = cost();
+        expect(baseline.movements).toEqual([expect.objectContaining({
+          source_id: receiptId, movement_type: 'purchase_in', qty_delta: quantity, total_cost_halalas: quantity * 4500,
+        })]);
+
+        if (closeout === 'inventory') {
+          const recount = await correctDailyCount(manager, accountant, head, today, itemId, reference);
+          const current = cost().movements.filter((row: { movement_type: string }) => row.movement_type === 'stocktake_correction');
+          // This movement stores magnitude in total_cost_halalas and direction in qty_delta.
+          expect(current).toEqual([expect.objectContaining({
+            source_id: recount.countId, qty_delta: -1, unit_cost_halalas: 4500, total_cost_halalas: 4500,
+          })]);
+          expect(await stockQuantity()).toBe(3);
+          await info.attach('workflow-evidence', { contentType: 'application/json', body: JSON.stringify({
+            scenarioId, layer: 'browser-catalog-and-laravel-http', tenantId: env.companyId,
+            branchId: env.branchId, itemId, receiptId, ...recount, stockMovementId: current[0].id,
+          }) });
+          return;
+        }
+
+        let rejectionTimelineId: string | undefined;
+        if (closeout === 'correction') {
+          const original = await manager.api.post(receiptPath + '/invoice', invoiceData('47.25', reference), true);
+          expect(original.status, original.code).toBe(201);
+          expect(Number(original.body.data.amount_before_tax)).toBe(189);
+          const decision = receiptPath + '/decisions/price';
+          const review = await manager.api.get(decision);
+          expect(review.status, review.code).toBe(200);
+          const reason = 'Synthetic invoice rejected for a unit price mismatch';
+          const rejected = await manager.api.post(decision + '/reject', {
+            context_hash: review.body.context_hash, receipt_item_ids: [received.body.data.items[0].id], reason,
+          }, true);
+          expect(rejected.status, rejected.code).toBe(200);
+          const held = await manager.api.get(receiptPath);
+          expect(held.status).toBe(200);
+          expect(held.body.data.cost_adjustment_status).toBe('awaiting_corrected_document');
+          const corrected = await manager.api.call('POST', receiptPath + '/invoice', { idempotency: true, multipart: {
+            invoice_number: reference + '-C', invoice_date: today, tax_rate: 0,
+            'invoice_lines[0][purchase_order_item_id]': line.id, 'invoice_lines[0][unit_price]': '45.00',
+            file: pngProof,
+          } });
+          expect(corrected.status, corrected.code).toBe(201);
+          expect(Number(corrected.body.data.amount_before_tax)).toBe(180);
+          const current = await manager.api.get(receiptPath);
+          expect(current.status).toBe(200);
+          expect(current.body.data.cost_adjustment_meta?.awaiting_corrected_document).not.toBe(true);
+          const event = current.body.data.timelines.find((entry: { event_type: string }) => entry.event_type === 'approval_denied');
+          expect(event?.id).toBeTruthy();
+          expect(held.body.data.cost_adjustment_meta.price_rejection_reason).toBe(reason);
+          rejectionTimelineId = event.id;
+        }
+        const current = await manager.api.get(receiptPath);
+        expect(current.status).toBe(200);
+        expect(Number(current.body.data.invoice.amount_before_tax)).toBe(quantity * 45);
+        expect(Number(current.body.data.invoice.final_amount)).toBe(quantity * 45);
+        const financial = await purchaseFinance(accountant.api, head.api, order.id, quantity * 4500, closeout === 'correction');
+        let attachmentId: string | undefined;
+        if (closeout === 'correction') {
+          const path = 'operations/' + financial.operationId;
+          const detail = await accountant.api.get(path);
+          expect(detail.status).toBe(200);
+          expect(detail.body).toMatchObject({ id: financial.operationId, status: 'final-approved' });
+          const attachments = await accountant.api.get(path + '/attachments');
+          expect(attachments.status).toBe(200);
+          const attachment = attachments.body.data.find((file: { filename: string }) => file.filename === pngProof.name);
+          expect(attachment?.id).toBeTruthy();
+          const url = new URL(attachment.downloadUrl, api);
+          expect(url.origin).toBe(api);
+          const downloaded = await fetch(url, {
+            headers: { Authorization: 'Bearer ' + accountant.accessToken },
+            redirect: 'error', signal: AbortSignal.timeout(30_000),
+          });
+          expect(downloaded.status).toBe(200);
+          expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(pngProof.buffer);
+          attachmentId = attachment.id;
+          const reviewPage = await browser.newPage({ serviceWorkers: 'block' });
+          try {
+            await openAs(reviewPage, 'accountant', accountant, 'ASABPrototype');
+            await new CompanyShell(reviewPage).go('Purchases', 'المشتريات');
+            await reviewPage.getByText(reference + '-C', { exact: true }).click();
+            await reviewPage.getByRole('button', { name: /^Attachments/ }).first().click();
+            const viewer = reviewPage.getByRole('dialog');
+            await expect(viewer.getByRole('heading')).toContainText(reference + '-C');
+            await expect(viewer.getByText(pngProof.name, { exact: true })).toBeVisible();
+          } finally {
+            await reviewPage.close();
+          }
+        }
+        expect(await stockQuantity()).toBe(quantity);
+        expect(cost()).toEqual(baseline);
+
+        const credits = [];
+        if (closeout === 'credit') {
+          for (const terms of [{ credit: 4501, variance: 1 }, { credit: 5400, variance: 901, owner }]) {
+            const credit = await physicalCredit(manager.api, accountant, head, order.id, line.id, stockQuantity, terms);
+            credits.push(credit);
+            expect(cost().movements.filter((row: { source_id: string }) => row.source_id === credit.returnId))
+              .toEqual([expect.objectContaining({ qty_delta: -1, total_cost_halalas: -4500 })]);
+          }
+          expect(await stockQuantity()).toBe(2);
+        }
+        await info.attach('workflow-evidence', { contentType: 'application/json', body: JSON.stringify({
+          scenarioId, layer: 'browser-catalog-and-laravel-http', tenantId: env.companyId, branchId: env.branchId,
+          orderId: order.id, receiptId, receivedQuantity: quantity, paidHalalas: quantity * 4500, rejectionTimelineId, attachmentId,
+          ...financial, credits, actors: { manager: manager.user.id, accountant: accountant.user.id, head: head.user.id },
+        }) });
         return;
       }
       const receipt = await manager.api.post('purchase/receiving/orders/' + order.id + '/start', {

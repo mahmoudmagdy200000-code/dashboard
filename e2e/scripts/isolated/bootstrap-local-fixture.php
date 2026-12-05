@@ -128,6 +128,10 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
             'contact_email' => $email, 'user_id' => $supplierUser->id, 'status' => 'active',
         ]);
         app(Modules\Admin\Services\ProcurementCatalogBridgeService::class)->provisionSupplier($supplier);
+        // The legacy supplier return API uses a separate authenticated identity.
+        Modules\Supplier\Models\Supplier::findOrFail($supplier->legacy_supplier_id)
+            ->forceFill(['password' => $password, 'is_first_login' => false])->save();
+
     }
 
     // Branch B is in the same company; the existing accountant fixture remains scoped to A.
