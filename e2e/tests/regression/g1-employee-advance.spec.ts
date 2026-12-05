@@ -11,7 +11,7 @@ import { blocked } from '../../src/trace';
 test.use({ trace: 'off', screenshot: 'off', video: 'off', serviceWorkers: 'block' });
 test.describe.configure({ retries: 0 });
 
-test('EMP-01-UI accountant posts one advance and downloads the reconciled employee statement', async ({ page }) => {
+test('EMP-01-UI accountant posts an advance, settles through head review and reconciles Excel', async ({ page }) => {
   const optedIn = process.env.ASSAB_E2E_G1_EMPLOYEE === '1';
   const loopback = (origin: string) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
   if (env.mode !== 'isolated' || !evaluateMutationGuard(env).allowed || !env.ui ||
@@ -93,6 +93,48 @@ test('EMP-01-UI accountant posts one advance and downloads the reconciled employ
         beforeHalalas: before.body.balance, afterHalalas: after.body.balance,
         movementCount: after.body.movementCount, workbookEndingSar: rows[2]?.[6],
         stockMovement: 'not applicable to employee ledger',
+      }),
+    });
+
+    const head = await adminAs('head-accountant');
+    const requests = [];
+    for (const [balanceBefore, amountHalalas, balanceAfter] of [[-5001, 2002, -2999], [-2999, 2999, 0]] as const) {
+      const requested = await accountant.api.post(`company/me/employees/${id}/settle-balance`, {
+        amountHalalas, reason: 'Verified isolated employee settlement',
+      }, true);
+      expect(requested.status, requested.code).toBe(201);
+      expect(requested.body.status).toBe('pending');
+      const pending = await accountant.api.get(path);
+      expect(pending.status).toBe(200);
+      expect(pending.body.balance).toBe(balanceBefore);
+      const review = 'company/me/employee-settlements/' + requested.body.id + '/approve';
+      const denied = await accountant.api.post(review, {}, true);
+      expect(denied.status).toBe(403);
+      const approved = await head.api.post(review, {}, true);
+      expect(approved.status, approved.code).toBe(200);
+      expect(approved.body.balanceHalalas).toBe(balanceAfter);
+      requests.push({ id: requested.body.id, amountHalalas, balanceBefore, balanceAfter });
+    }
+
+    const settled = await accountant.api.get(path);
+    expect(settled.status).toBe(200);
+    expect(settled.body.balance).toBe(0);
+    expect(settled.body.movementCount).toBe(3);
+    const [reconciled] = await Promise.all([
+      page.waitForEvent('download'), page.getByRole('button', { name: 'Excel', exact: true }).click(),
+    ]);
+    const finalWorkbook = await reconciled.path();
+    expect(finalWorkbook).toBeTruthy();
+    const finalRows: string[][] = JSON.parse(execFileSync('python3', [reader, finalWorkbook!], { encoding: 'utf8' }));
+    expect(finalRows).toHaveLength(5);
+    expect(finalRows.slice(1, -1).map(row => Number(row[5])).sort((a, b) => a - b)).toEqual([20.02, 29.99, 50.01]);
+    expect(finalRows.at(-1)?.[3]).toBe('الرصيد الختامي');
+    expect(Number(finalRows.at(-1)?.[6])).toBe(0);
+    await test.info().attach('workflow-evidence', {
+      contentType: 'application/json',
+      body: JSON.stringify({
+        scenarioId: 'EMP-SETTLEMENT-FULL', employeeId: id, accountantId: accountant.user.id,
+        headId: head.user.id, requests, closingWorkbookSar: 0, postedMovements: 3,
       }),
     });
   } finally {

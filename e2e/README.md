@@ -187,3 +187,31 @@ the deployed Backend and Dashboard pins. It emits JSON even when blocked.
 Run `npm run acceptance -- --read-only` only with the scoped accounts available.
 That second step uses login/logout for the temporary sessions. The combined CI
 workflow only invokes disposable local runners.
+
+### Isolated R3 follow-up
+
+Run `ASSAB_BACKEND_DIR=/path/to/Assab bash e2e/g3/run-local.sh --grep 'SETUP-00|PUR-E2E-12|PUR-E2E-18|PUR-E2E-20'`
+from the Dashboard checkout. The purchasing fixture seeds identities, a second
+branch in the same company, and permissions. It leaves the campaign catalog
+and stock empty. The tests then create fresh supplier links and transaction
+records through actual browser controls and loopback Laravel HTTP endpoints.
+The independent R3-12 scenarios bootstrap their own priced catalog item.
+They do not rely on an earlier Playwright test result.
+
+The SETUP-00 slice creates the A/B supplier links via their real portal and the
+external C link via the procurement API. Both branches read the same coded
+items and correct quantity-specific quotes. The mixed evidence leaves formal
+UI-only SETUP-00 and native picker validation open. R3-12 covers a one-line
+price increase and real receipt through ERP eligibility. Above-limit decisions,
+split receipts, quantity exceptions and DEC-02 closed period behavior remain
+additional acceptance cases. R3-20 covers supplier pending-order error recovery
+and empty state in two languages and three viewport widths. It does not certify
+populated order flows or the physical device.
+
+R3-18 creates a separate direct purchase through final approval, then reads
+the generated purchase board workbook. Supplier, invoice number, receipt
+reference, item and quantity match the source. The unit price assertion is
+red on the combined Backend candidate. The workbook shows the order price of
+45.00 SAR where invoice reconciliation expects the approved 47.25 SAR price.
+The assertion remains required and independent of the R3-12 ERP eligibility
+results.

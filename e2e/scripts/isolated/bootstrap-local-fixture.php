@@ -87,6 +87,40 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
         'branch_ids' => [$manifest['branchId']],
         'module_keys' => [],
     ]);
+
+    // Supplier identities only. Catalog products and prices are created through the UI.
+    foreach (['a', 'b'] as $tag) {
+        $email = $namespace.'.supplier-'.$tag.'@fixture.invalid';
+        $supplierUser = Modules\Admin\Models\AsabUser::create([
+            'company_id' => $manifest['companyId'],
+            'name' => 'Synthetic Supplier '.strtoupper($tag),
+            'email' => $email,
+            'password' => $password,
+            'status' => 'active',
+        ]);
+        $supplierUser->companyMemberships()->create([
+            'company_id' => $manifest['companyId'], 'role_key' => 'supplier',
+            'status' => 'active', 'accepted_at' => now(),
+        ]);
+        $supplierUser->roleAssignments()->create(['role_key' => 'supplier', 'scope' => 'all']);
+        $supplier = Modules\Admin\Models\AsabSupplier::create([
+            'company_id' => $manifest['companyId'], 'name' => $supplierUser->name,
+            'contact_email' => $email, 'user_id' => $supplierUser->id, 'status' => 'active',
+        ]);
+        app(Modules\Admin\Services\ProcurementCatalogBridgeService::class)->provisionSupplier($supplier);
+    }
+
+    // Branch B is in the same company; the existing accountant fixture remains scoped to A.
+    $branchA = Modules\Branch\Models\Branch::findOrFail($manifest['branchId']);
+    $branchB = $branchA->replicate(['code']);
+    $branchB->forceFill(['name' => '[HARNESS] Purchasing B', 'asab_restaurant_id' => null])->save();
+    Modules\BranchManagers\Models\BranchManager::create([
+        'name' => '[HARNESS] Purchasing Branch B',
+        'email' => $namespace.'.purchasing-branch-b@fixture.invalid',
+        'password' => $password, 'branch_id' => $branchB->id,
+        'status' => 'active', 'is_active' => true, 'is_first_login' => false,
+    ]);
+
 }
 
 
@@ -130,6 +164,7 @@ echo json_encode([
     'companyId' => $manifest['companyId'],
     'branchId' => $manifest['branchId'],
     'secondary' => array_intersect_key($secondary, array_flip(['namespace', 'companyId', 'branchId'])),
+    'purchasingBranchBId' => $branchB->id ?? null,
     'branchManagerId' => $manifest['branchManagerId'],
     'cashierId' => $manifest['legacyDependencies']['cashierId'],
     'shiftTemplateId' => $manifest['legacyDependencies']['shiftTemplateId'],

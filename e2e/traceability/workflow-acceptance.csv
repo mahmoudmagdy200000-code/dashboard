@@ -1,18 +1,24 @@
 scenario,layer,IMPLEMENTED,PASSED_ISOLATED,AWAITING_STAGING,AWAITING_DEVICE,FAILED,ACCEPTED,outstanding
 DEC-01-COMPANY-TOLERANCE,browser-real-api,yes,yes,yes,no,no,no,pin Staging deployment and rerun with authorized synthetic tenants
 PUR-00,browser-real-api,yes,yes,yes,no,no,no,procurement creates both items and reads persisted IDs and prices
-PUR-SETUP-00,browser-native,partial,no,yes,yes,no,no,link both items to each supplier and branch and establish baseline quantities
+PUR-SETUP-00,browser-native,partial,no,yes,yes,no,no,complete C linkage via UI and prove stock and price picker on native device
 PUR-E2E-01..11,browser-native,partial,no,yes,yes,no,no,branch requests and procurement grouping through physical receipt and accountant/head reconciliation
-PUR-E2E-12-P/D,browser-native,partial,no,yes,yes,no,no,at and above cap across receipts and both routes through accountant head and ERP
+PUR-E2E-12-P/D,browser-native,partial,no,yes,yes,no,no,cover above-cap owner and manager decisions on native or browser and closed-period pending decision
 PUR-E2E-13..16,browser-native,partial,no,yes,yes,no,no,zero VAT and signed physical returns with financial approvals
 PUR-E2E-17-S/T,browser-native,partial,no,yes,yes,no,no,distinct supplier and cross-company order and attachment visibility checks
 PUR-E2E-18..20,browser-native,partial,no,yes,yes,no,no,download and reconcile purchase invoice workbook plus duplicate batch and mobile/UX scenarios
+SETUP-00-CODED-LINKS,browser-real-api,yes,yes,yes,yes,no,no,A/B supplier portal and C external Laravel API with both branch readbacks; complete formal UI and native setup
+PUR-E2E-12-D-EXACT,browser-real-api,yes,yes,yes,yes,no,no,exact 5 percent only; next execute above-limit and split-receipt variants plus DEC-02
+PUR-E2E-12-P-PRICE,browser-real-api,yes,yes,yes,yes,no,no,one grouped order with explicit procurement approval; next cover excess quantity and DEC-02
+PUR-E2E-18-INVOICE-RECONCILIATION,laravel-workbook-http,yes,no,yes,no,yes,no,approved invoice unit price 47.25 SAR exports original order unit price 45.00 SAR
+PUR-E2E-20-SUPPLIER-EMPTY,browser-real-api,yes,yes,yes,yes,no,no,supplier pending-orders empty and network recovery checked; populated flows and device still open
 PUR-R3-POLICY,backend-contract,yes,yes,yes,no,no,no,link outcomes to operational R3 test evidence
 P07/R02,http-workflow,yes,no,yes,yes,yes,no,Sherbini product remediation for BranchManagerShift retained() type mismatch
 DAILY-CLOSE-FINAL,browser-native,partial,no,yes,yes,no,no,handoff recount rejection resubmission and accountant/head finalization
 EMP-0007,backend-contract,yes,no,yes,no,yes,no,independent formatted search remediation
 EMP-01-UI,browser-real-api,yes,yes,yes,no,no,no,confirm period and role on current staging
 EMP-SETTLEMENT-FULL,browser-native,partial,no,yes,yes,no,no,partial and full settlement plus liability and final review
+EMP-SETTLEMENT-PARTIAL-FULL,browser-real-api,yes,yes,yes,yes,no,no,advance plus partial and final settlement through head approval and live Excel redownload
 INV-04,browser-real-api,yes,yes,yes,no,no,no,operator review with populated dated inventory
 INV-FULL-CLOSE,browser-native,partial,no,yes,yes,no,no,PARTIAL COMPLETE correction close late cost decision and actual balance
 WASTE-FULL,browser-native,partial,no,yes,yes,no,no,native registration approval final stock write and employee liability

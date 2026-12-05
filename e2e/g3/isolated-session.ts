@@ -3,6 +3,7 @@ import { fixtureEmail, loginAdmin, expectLogin, logoutAdmin, type AdminSession }
 import { env } from '../src/env';
 
 type Role = 'accountant' | 'company-admin';
+type BrowserRole = Role | 'supplier';
 
 export function isolatedOrigins() {
   if (env.mode !== 'isolated' || !env.password || !env.frontendUrl || !env.apiOrigin) {
@@ -29,7 +30,7 @@ export async function withActor<T>(
   }
 }
 
-export async function openAs(page: Page, role: Role, session: AdminSession) {
+export async function openAs(page: Page, role: BrowserRole, session: AdminSession) {
   const { api, frontend } = isolatedOrigins();
   await page.route('**/*', route => {
     const origin = new URL(route.request().url()).origin;
@@ -38,7 +39,7 @@ export async function openAs(page: Page, role: Role, session: AdminSession) {
   await page.addInitScript(({ accessToken, refreshToken, frontend, role }) => {
     if (location.origin !== frontend) return;
     localStorage.setItem('asab_lang', 'en');
-    localStorage.setItem('asab_entry_selection', JSON.stringify({ slug: 'asab/CompanyDashboard', role }));
+    localStorage.setItem('asab_entry_selection', JSON.stringify({ slug: role === 'supplier' ? 'asab/ASABPrototype' : 'asab/CompanyDashboard', role }));
     sessionStorage.setItem('asab.tokens', JSON.stringify({ accessToken, refreshToken }));
   }, { accessToken: session.accessToken, refreshToken: session.refreshToken, frontend, role });
   await page.goto(frontend);
