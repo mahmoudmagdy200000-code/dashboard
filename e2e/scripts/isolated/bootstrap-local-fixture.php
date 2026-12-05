@@ -60,7 +60,9 @@ if ($connection->getDriverName() !== 'sqlite' || realpath($connection->getDataba
 }
 
 (new Modules\Admin\Database\Seeders\AsabRolePermissionSeeder())->run();
-$manifest = app(Modules\Admin\Services\Testing\StagingHarnessProvisioner::class)->provision($namespace, $password);
+$provisioner = app(Modules\Admin\Services\Testing\StagingHarnessProvisioner::class);
+$manifest = $provisioner->provision($namespace, $password);
+$secondary = $provisioner->provision($namespace.'-b', $password);
 
 // The lifecycle starts after activation. This is confined to the disposable database.
 Modules\BranchManagers\Models\BranchManager::query()
@@ -101,6 +103,7 @@ echo json_encode([
     'namespace' => $manifest['namespace'],
     'companyId' => $manifest['companyId'],
     'branchId' => $manifest['branchId'],
+    'secondary' => array_intersect_key($secondary, array_flip(['namespace', 'companyId', 'branchId'])),
     'branchManagerId' => $manifest['branchManagerId'],
     'cashierId' => $manifest['legacyDependencies']['cashierId'],
     'shiftTemplateId' => $manifest['legacyDependencies']['shiftTemplateId'],

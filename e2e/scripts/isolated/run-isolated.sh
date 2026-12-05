@@ -49,7 +49,10 @@ run_project() {
   echo "[isolated:$project] migrating disposable database $DB_DATABASE"
   ( cd "$ASSAB_BACKEND_DIR" && php artisan migrate --force --no-interaction >/dev/null ) || return 2
   echo "[isolated:$project] provisioning fixture namespace $NS"
-  php "$HERE/bootstrap-local-fixture.php" "$ASSAB_BACKEND_DIR" "$NS" || return 2
+  export ASSAB_E2E_FIXTURE_MANIFEST="$WORK/fixture-$project.json"
+  php "$HERE/bootstrap-local-fixture.php" "$ASSAB_BACKEND_DIR" "$NS" >"$ASSAB_E2E_FIXTURE_MANIFEST" || return 2
+  export ASSAB_E2E_COMPANY_ID="$(node -p 'require(process.env.ASSAB_E2E_FIXTURE_MANIFEST).companyId')"
+  export ASSAB_E2E_BRANCH_ID="$(node -p 'require(process.env.ASSAB_E2E_FIXTURE_MANIFEST).branchId')"
   if curl --noproxy '*' --max-time 2 -s -o /dev/null "$APP_URL/up"; then
     echo "REFUSED: loopback port already has a listener"
     return 2
