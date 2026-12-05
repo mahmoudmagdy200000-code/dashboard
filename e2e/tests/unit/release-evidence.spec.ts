@@ -45,3 +45,35 @@ test('release gate leaves successful browser mocks out of release acceptance', (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('separate native runs retain the latest executed result per scenario', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'assab-native-results-'));
+  try {
+    const source = join(dir, 'native.json');
+    const output = join(dir, 'output.json');
+    const identity = {
+      schemaVersion: 1, layer: 'native-device', runner: 'adb-uiautomator',
+      flutterSha: candidate.flutter, packageName: candidate.packageName, versionCode: candidate.versionCode,
+      apkSha256: candidate.apkSha256,
+    };
+    writeFileSync(source, JSON.stringify([
+      { ...identity, completedAt: '2026-12-05T10:00:00Z', results: [
+        { scenarioId: 'NATIVE-LOGIN-METHOD', status: 'PASS' },
+        { scenarioId: 'NATIVE-PUR-12-D-ABOVE-BRANCH', status: 'PASS' },
+      ] },
+      { ...identity, completedAt: '2026-12-05T11:00:00Z', results: [
+        { scenarioId: 'NATIVE-LOGIN-METHOD', status: 'NOT_RUN' },
+        { scenarioId: 'NATIVE-PUR-12-D-ABOVE-BRANCH', status: 'FAIL' },
+      ] },
+    ]));
+    const run = spawnSync(process.execPath, ['scripts/release-readiness.mjs', '-', source, output], { encoding: 'utf8' });
+    expect(run.status).toBe(2);
+    const result = JSON.parse(readFileSync(output, 'utf8'));
+    const status = (id: string) => result.cases.find((row: { id: string }) => row.id === id).status;
+    expect(status('NATIVE-LOGIN-METHOD')).toBe('PASS');
+    expect(status('NATIVE-PUR-12-D-ABOVE-BRANCH')).toBe('FAIL');
+    expect(status('NATIVE-PUR-12-D-ABOVE-OWNER')).toBe('AWAITING_DEVICE');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

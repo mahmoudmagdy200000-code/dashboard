@@ -6,7 +6,8 @@ const registry = read(new URL('../traceability/scenarios.json', import.meta.url)
 const [stagingPath, nativePath, output = 'release-readiness.json', reviewPath] = process.argv.slice(2);
 const report = path => path && path !== '-' ? read(path) : null;
 const staging = report(stagingPath);
-const native = report(nativePath);
+const nativeInput = report(nativePath);
+const nativeReports = Array.isArray(nativeInput) ? nativeInput : nativeInput ? [nativeInput] : [];
 const reviewed = report(reviewPath);
 const isCurrentStaging = staging?.complete === true &&
   staging.releaseVerifiedAtEnd === true &&
@@ -16,10 +17,25 @@ const isCurrentStaging = staging?.complete === true &&
   staging.release?.flutterSourceSha === candidate.flutter;
 const matchesCandidate = release => release?.backend === candidate.backend &&
   release?.dashboard === candidate.dashboard && release?.flutter === candidate.flutter;
-const isCurrentNative = native?.schemaVersion === 1 && native.layer === 'native-device' &&
+const verifiedNativeReports = nativeReports.filter(native => native?.schemaVersion === 1 && native.layer === 'native-device' &&
   native.runner === 'adb-uiautomator' &&
   native.flutterSha === candidate.flutter && native.packageName === candidate.packageName &&
-  native.versionCode === candidate.versionCode && native.apkSha256 === candidate.apkSha256;
+  native.versionCode === candidate.versionCode && native.apkSha256 === candidate.apkSha256 &&
+  Number.isFinite(Date.parse(native.completedAt)));
+const isCurrentNative = verifiedNativeReports.length > 0;
+
+function nativeResult(id) {
+  const observations = verifiedNativeReports
+    .map(native => ({
+      time: Date.parse(native.completedAt),
+      status: resultOf(native.results, id, 'scenarioId', ['PASS', 'FAIL', 'BLOCKED']),
+    }))
+    .filter(row => row.status !== 'NOT_RUN');
+  if (!observations.length) return 'AWAITING_DEVICE';
+  const latest = Math.max(...observations.map(row => row.time));
+  const outcomes = new Set(observations.filter(row => row.time === latest).map(row => row.status));
+  return outcomes.size === 1 ? [...outcomes][0] : 'BLOCKED';
+}
 const isCurrentReview = reviewed?.schemaVersion === 1 && reviewed.environment === 'staging' &&
   matchesCandidate(reviewed.release) && Boolean(reviewed.reviewedBy?.trim());
 
@@ -56,7 +72,7 @@ const cases = registry.map(row => {
     : 'NOT_RUN';
   let status = reviewedResult(row);
   if (row.family === 'device_checks') {
-    status = isCurrentNative ? resultOf(native.results, row.id, 'scenarioId', statuses) : 'AWAITING_DEVICE';
+    status = nativeResult(row.id);
   }
   if (stagingStatus === 'FAIL') status = 'FAIL';
   return { id: row.id, family: row.family, parent: row.parent, rule: row.rule, layer: row.test_layer, status, stagingStatus };

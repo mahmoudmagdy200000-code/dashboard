@@ -145,6 +145,9 @@ financial progression on the first uncertain result.
   write before attempting another run.
 - Generate the combined report with
   `node scripts/release-readiness.mjs <acceptance-summary.json-or-> <native-report.json-or-> [output.json] [reviewed-evidence.json]`.
+  Combine separately selected ADB flows by passing one JSON file containing an
+  array of their original report objects. The gate uses the latest executed
+  outcome per scenario from reports matching the pinned APK.
   Exit 2 indicates incomplete release evidence. The orchestrator's results are
   recorded as execution evidence. The acceptance reviewer supplies the complete
   journeys as a case manifest with `schemaVersion: 1`, `environment: "staging"`,
