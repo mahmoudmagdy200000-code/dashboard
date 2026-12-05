@@ -144,10 +144,17 @@ financial progression on the first uncertain result.
   `ASSAB_E2E_FINANCIAL_ACK`. Preserve the write journal and reconcile an uncertain
   write before attempting another run.
 - Generate the combined report with
-  `node scripts/release-readiness.mjs <acceptance-summary.json-or-> <native-report.json-or->`.
-  Exit 2 indicates incomplete release evidence. The current importer recognizes
-  the 31-case orchestrator and four native checks. R3 and v3.5 AC rows require
-  direct evidence adapters before a full release can pass.
+  `node scripts/release-readiness.mjs <acceptance-summary.json-or-> <native-report.json-or-> [output.json] [reviewed-evidence.json]`.
+  Exit 2 indicates incomplete release evidence. The orchestrator's results are
+  recorded as execution evidence. The acceptance reviewer supplies the complete
+  journeys as a case manifest with `schemaVersion: 1`, `environment: "staging"`,
+  `reviewedBy`, `release: { backend, dashboard, flutter }` (full SHAs), and
+  `cases: [{ id, status, coverage, evidence: [{ layer, reference }] }]`.
+  Each PASS requires `coverage: "complete"` and references to the reviewed
+  evidence. Supported layers are `staging-browser`, `staging-backend`,
+  `native-device` and `manual-witnessed`. Device-dependent cases also require
+  a matching native artifact. Candidate manifests and references are reviewed
+  operator inputs.
 
 `traceability/scenarios.json` preserves the reference families. Their denominators
 overlap. `traceability/screen-matrix.csv` indexes the separate Studio surfaces.

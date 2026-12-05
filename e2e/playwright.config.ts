@@ -45,8 +45,8 @@ export default defineConfig({
     { name: 'preflight', testMatch: /preflight\/.*\.spec\.ts$/ },
     { name: 'lifecycle', testMatch: /lifecycle\/.*\.spec\.ts$/ },
     { name: 'legacy-local-uat', testMatch: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real)\.spec\.ts$/ },
-    { name: 'browser-mocked', testMatch: /local-dashboard-fixes\.spec\.ts$/ },
-    { name: 'regression', testIgnore: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real|local-dashboard-fixes)\.spec\.ts$/, testMatch: /regression\/.*\.spec\.ts$/ },
+    { name: 'browser-mocked', testMatch: /(?:local-dashboard-fixes|p25-sessions-ca47)\.spec\.ts$/ },
+    { name: 'regression', testIgnore: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real|p25-sessions-ca47|local-dashboard-fixes)\.spec\.ts$/, testMatch: /regression\/.*\.spec\.ts$/ },
   ],
 });
 

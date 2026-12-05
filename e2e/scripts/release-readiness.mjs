@@ -3,19 +3,25 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const candidate = read(new URL('../release/candidate.json', import.meta.url));
 const registry = read(new URL('../traceability/scenarios.json', import.meta.url));
-const [stagingPath, nativePath, output = 'release-readiness.json'] = process.argv.slice(2);
-const staging = stagingPath && stagingPath !== '-' ? read(stagingPath) : null;
-const native = nativePath && nativePath !== '-' ? read(nativePath) : null;
+const [stagingPath, nativePath, output = 'release-readiness.json', reviewPath] = process.argv.slice(2);
+const report = path => path && path !== '-' ? read(path) : null;
+const staging = report(stagingPath);
+const native = report(nativePath);
+const reviewed = report(reviewPath);
 const isCurrentStaging = staging?.complete === true &&
   staging.releaseVerifiedAtEnd === true &&
   staging.scope === 'all-automated' &&
   staging.release?.backend?.sha === candidate.backend &&
   staging.release?.dashboard?.sha === candidate.dashboard &&
   staging.release?.flutterSourceSha === candidate.flutter;
+const matchesCandidate = release => release?.backend === candidate.backend &&
+  release?.dashboard === candidate.dashboard && release?.flutter === candidate.flutter;
 const isCurrentNative = native?.schemaVersion === 1 && native.layer === 'native-device' &&
   native.runner === 'adb-uiautomator' &&
   native.flutterSha === candidate.flutter && native.packageName === candidate.packageName &&
   native.versionCode === candidate.versionCode && native.apkSha256 === candidate.apkSha256;
+const isCurrentReview = reviewed?.schemaVersion === 1 && reviewed.environment === 'staging' &&
+  matchesCandidate(reviewed.release) && Boolean(reviewed.reviewedBy?.trim());
 
 function resultOf(records, scenarioId, key, statuses) {
   const matching = (records ?? []).filter(row => row[key] === scenarioId);
@@ -23,22 +29,45 @@ function resultOf(records, scenarioId, key, statuses) {
   const status = matching[0]?.status;
   return statuses.includes(status) ? status : 'NOT_RUN';
 }
+const statuses = ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN', 'AWAITING_DEVICE'];
+const layers = new Set(['staging-browser', 'staging-backend', 'native-device', 'manual-witnessed']);
+
+function reviewedResult(row) {
+  if (!isCurrentReview) return row.status;
+  const matches = (reviewed.cases ?? []).filter(entry => entry.id === row.id);
+  if (matches.length > 1) return 'BLOCKED';
+  const entry = matches[0];
+  if (!entry) return row.status;
+  if (entry.status === 'PASS') {
+    if (entry.coverage !== 'complete' || !Array.isArray(entry.evidence) || !entry.evidence.length ||
+        entry.evidence.some(item => !layers.has(item.layer) || typeof item.reference !== 'string' || !item.reference.trim())) {
+      return 'BLOCKED';
+    }
+    if (row.status === 'AWAITING_DEVICE' && (!isCurrentNative || !entry.evidence.some(item => item.layer === 'native-device'))) {
+      return 'AWAITING_DEVICE';
+    }
+  }
+  return statuses.includes(entry.status) ? entry.status : 'BLOCKED';
+}
 
 const cases = registry.map(row => {
-  let status = row.status;
+  const stagingStatus = row.family === 'staging_31' && isCurrentStaging
+    ? resultOf(staging.cases, row.id, 'id', statuses)
+    : 'NOT_RUN';
+  let status = reviewedResult(row);
   if (row.family === 'device_checks') {
-    if (isCurrentNative) status = resultOf(native.results, row.id, 'scenarioId', ['PASS', 'FAIL', 'BLOCKED', 'AWAITING_DEVICE']);
-  } else if (row.family === 'staging_31' && isCurrentStaging && row.status !== 'AWAITING_DEVICE') {
-    status = resultOf(staging.cases, row.id, 'id', ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN']);
+    status = isCurrentNative ? resultOf(native.results, row.id, 'scenarioId', statuses) : 'AWAITING_DEVICE';
   }
-  return { id: row.id, family: row.family, rule: row.rule, layer: row.test_layer, status };
+  if (stagingStatus === 'FAIL') status = 'FAIL';
+  return { id: row.id, family: row.family, parent: row.parent, rule: row.rule, layer: row.test_layer, status, stagingStatus };
 });
 
 const families = Object.fromEntries([...new Set(cases.map(row => row.family))].map(family => {
-  const rows = cases.filter(row => row.family === family && !registry.find(entry => entry.id === row.id).parent);
+  const rows = cases.filter(row => row.family === family && !row.parent);
   return [family, { pass: rows.filter(row => row.status === 'PASS').length, total: rows.length }];
 }));
-const status = cases.every(row => row.status === 'PASS') ? 'READY' : 'NOT_READY';
-writeFileSync(output, JSON.stringify({ schemaVersion: 1, candidate, status, isCurrentStaging, isCurrentNative, families, cases }, null, 2) + '\n');
+const status = isCurrentStaging && isCurrentNative && isCurrentReview &&
+  cases.every(row => row.status === 'PASS') ? 'READY' : 'NOT_READY';
+writeFileSync(output, JSON.stringify({ schemaVersion: 1, candidate, status, isCurrentStaging, isCurrentNative, isCurrentReview, families, cases }, null, 2) + '\n');
 console.log(status);
 process.exitCode = status === 'READY' ? 0 : 2;

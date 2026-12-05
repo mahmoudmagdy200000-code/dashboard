@@ -78,8 +78,18 @@ $aggregator = Modules\Aggregator\Models\Aggregator::query()->firstOrCreate(
 // Mode B only: extra synthetic shift templates so regression scenarios each get
 // their own (cashier, template, date) slot. Staging fixtures do NOT have these;
 // regression tests that need them report BLOCKED there.
+$clock = now(config('app.timezone', 'Asia/Riyadh'));
+$clock = $clock->hour === 23 ? $clock->copy()->setTime(22, 45) : $clock;
+$primary = Modules\Shift\Models\Shift::query()->findOrFail($manifest['legacyDependencies']['shiftTemplateId']);
+$primary->forceFill([
+    'start_time' => $clock->format('H:i:s'),
+    'end_time' => $clock->copy()->addMinutes(20)->format('H:i:s'),
+])->save();
 $regressionTemplates = [];
-foreach ([['[E2E-REG] 16:00-20:00', '16:00:00', '20:00:00'], ['[E2E-REG] 20:00-23:59', '20:00:00', '23:59:00']] as [$name, $start, $end]) {
+foreach ([30, 60] as $index => $offset) {
+    $name = '[E2E-REG] '.($index + 1);
+    $start = $clock->copy()->addMinutes($offset)->format('H:i:s');
+    $end = $clock->copy()->addMinutes($offset + 20)->format('H:i:s');
     $tpl = Modules\Shift\Models\Shift::query()->firstOrNew(['branch_id' => $manifest['branchId'], 'name' => $name]);
     $tpl->forceFill(['start_time' => $start, 'end_time' => $end, 'is_active' => true, 'opening_float' => '0.00'])->save();
     $regressionTemplates[] = $tpl->id;
