@@ -1,8 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { pngProof } from '../src/acceptance/finance';
-import { branchManager, cashierActor, releaseActors } from '../src/actors';
+import { adminAs, branchManager, cashierActor, releaseActors } from '../src/actors';
 import { expectLogin, loginMobile, logoutMobile } from '../src/api/auth';
 import { cashier, endPayload, findShfForCashierShift, manager, ok, pollFor } from '../src/api/shiftCycle';
 import { env } from '../src/env';
@@ -26,6 +28,7 @@ test('CUSTODY-EXP-LIABILITY — fund and spend branch custody while posting only
       const path = `company/me/employees/${fixture.liabilityEmployeeId}/movements`;
       const ledger = async () => ok(await accountant.api.get(path), 'employee statement').body;
       const ledgerBefore = await ledger();
+      expect(ledgerBefore).toMatchObject({ balance: 0, movementCount: 0 });
       const funding = ok(await branch.api.post('custody/request-cashin', {
         requestedAmount: 300, purpose: 'Synthetic expense float', preferredReceiptMethod: 'bank_transfer',
       }), 'request 300 SAR', 201).body.data.requestId;
@@ -94,15 +97,50 @@ test('CUSTODY-EXP-LIABILITY — fund and spend branch custody while posting only
       expect(final.balance).toBe(ledgerBefore.balance - 1000);
       expect(final.movementCount).toBe(ledgerBefore.movementCount + 1);
       expect(final.movements[0]).toMatchObject({ movementType: 'debit', runningBalanceHalalas: final.balance });
+      const head = await adminAs('head-accountant');
+      const settlementKey = randomUUID();
+      const settlementPath = `company/me/employees/${fixture.liabilityEmployeeId}/settle-balance`;
+      const settlementBody = { amountHalalas: 1000, reason: 'Settle the approved isolated shortage in full' };
+      const settlement = ok(await accountant.api.post(settlementPath, settlementBody, settlementKey), 'request settlement', 201).body;
+      expect(settlement.status).toBe('pending');
+      expect(ok(await accountant.api.post(settlementPath, settlementBody, settlementKey), 'replay settlement request', 201).body.id)
+        .toBe(settlement.id);
+      expect((await ledger()).balance).toBe(-1000);
+      const approveSettlement = 'company/me/employee-settlements/' + settlement.id + '/approve';
+      expect((await accountant.api.post(approveSettlement, {}, true)).status).toBe(403);
+      const approvalKey = randomUUID();
+      const approved = ok(await head.api.post(approveSettlement, {}, approvalKey), 'head approves settlement').body;
+      expect(approved.balanceHalalas).toBe(0);
+      const repeated = await head.api.post(approveSettlement, {}, approvalKey);
+      expect([200, 409]).toContain(repeated.status);
+      if (repeated.status === 200) expect(repeated.body.ref).toBe(approved.ref);
+      const settled = await ledger();
+      expect(settled).toMatchObject({ balance: 0, movementCount: 2, totalDebit: 1000, totalCredit: 1000 });
+      expect(settled.movements.map((movement: { ref: string }) => movement.ref).sort()).toEqual([approved.ref, final.movements[0].ref].sort());
       expect(await custody()).toBe(initial + 260);
       expect(await personal()).toBe(startingSalesCash);
+
+      await new CompanyShell(page).go('Employee Accounts', 'كشف حساب الموظفين');
+      await page.getByRole('button').filter({ has: page.getByText(settled.employee.name, { exact: true }) }).click();
+      await page.getByTestId('tab-emp-dues').click();
+      const [workbook] = await Promise.all([
+        page.waitForEvent('download'), page.getByRole('button', { name: 'Excel', exact: true }).click(),
+      ]);
+      const parser = fileURLToPath(new URL('../scripts/read-statement-xlsx.py', import.meta.url));
+      const rows: string[][] = JSON.parse(execFileSync('python3', [parser, await workbook.path()], { encoding: 'utf8' }));
+      expect(rows).toHaveLength(4);
+      expect(rows.slice(1, -1).map(row => row[1]).sort()).toEqual([approved.ref, final.movements[0].ref].sort());
+      expect(rows.slice(1, -1).map(row => Number(row[5]))).toEqual([10, 10]);
+      expect(rows.at(-1)?.[3]).toBe('الرصيد الختامي');
+      expect(rows.at(-1)?.[6]).toBe('0.00');
       await info.attach('workflow-evidence', { contentType: 'application/json', body: JSON.stringify({
         scenarioId: 'CUSTODY-EXP-LIABILITY', companyId: env.companyId, branchId: env.branchId,
         ownerId: owner.user.id, accountantId: accountant.user.id, managerId: branch.user.id,
         cashierId: clerk.user.id, employeeId: fixture.liabilityEmployeeId, funding, reference, expenseId: paid.id,
         operationId: op!.id, sourceShiftId: shift!.id, movementRef: final.movements[0].ref,
         initialCustodyHalalas: initial * 100, finalCustodyHalalas: (initial + 260) * 100,
-        expenseHalalas: 4000, liabilityHalalas: 1000,
+        expenseHalalas: 4000, liabilityHalalas: 1000, settlementId: settlement.id, settlementRef: approved.ref,
+        headId: head.user.id, finalEmployeeHalalas: settled.balance, workbookClosingSar: rows.at(-1)?.[6],
       }) });
     });
   } finally {

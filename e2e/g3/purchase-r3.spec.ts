@@ -9,7 +9,7 @@ import { branchCatalogue, linkedMobileItem } from '../src/acceptance/catalogue';
 import { env } from '../src/env';
 import { CompanyShell } from '../src/ui/dashboard';
 import { correctDailyCount } from './inventory-correction';
-import { verifyOrderHistoryScope, verifyPurchaseEvidenceScope, verifySupplierDetailScope } from './purchase-authorization';
+import { verifyOrderHistoryScope, verifyPurchaseBrowserAndExpiry, verifyPurchaseEvidenceScope, verifySupplierDetailScope } from './purchase-authorization';
 import { reconcileMixedReceipts } from './purchase-mixed-receipts';
 import { physicalCredit, purchaseFinance } from './purchase-closeout';
 import { isolatedOrigins, openAs, withActor } from './isolated-session';
@@ -340,6 +340,24 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
           const visible = await other.api.get('asab/supplier/orders', { status: 'pending' });
           expect(visible.status).toBe(200);
           expect(visible.body.data.map((row: { id: string }) => row.id)).not.toContain(order.id);
+          const hiddenOrder = pending.body.data.find((row: { id: string }) => row.id === order.id);
+          expect(hiddenOrder?.publicId).toBeTruthy();
+          const outsiderPage = await browser.newPage({ serviceWorkers: 'block' });
+          try {
+            await openAs(outsiderPage, 'supplier', other);
+            const [list] = await Promise.all([
+              outsiderPage.waitForResponse(r => {
+                const url = new URL(r.url());
+                return url.pathname === '/api/v1/asab/supplier/orders' && url.searchParams.get('status') === 'pending';
+              }),
+              new CompanyShell(outsiderPage).go('New Orders', 'الطلبات الجديدة'),
+            ]);
+            expect(list.status()).toBe(200);
+            expect(JSON.stringify(await list.json())).not.toContain(hiddenOrder.publicId);
+            await expect(outsiderPage.getByText(hiddenOrder.publicId, { exact: false })).toHaveCount(0);
+          } finally {
+            await outsiderPage.close();
+          }
           otherSupplierActorId = other.user.id;
         } finally {
           await logoutAdmin(other);
@@ -581,6 +599,7 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
           } finally {
             await reviewPage.close();
           }
+          scopeEvidence = { ...scopeEvidence, ...await verifyPurchaseBrowserAndExpiry(browser, reference + '-C', url, pngProof.name) };
         }
         expect(await stockQuantity()).toBe(quantity);
         expect(cost()).toEqual(baseline);

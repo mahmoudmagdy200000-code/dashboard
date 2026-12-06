@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { expect, type Browser } from '@playwright/test';
 import { expectLogin, fixtureEmail, loginMobile, logoutMobile, type AdminSession } from '../src/api/auth';
 import { ApiClient } from '../src/api/client';
 import { env } from '../src/env';
-import { isolatedOrigins, withActor } from './isolated-session';
+import { CompanyShell } from '../src/ui/dashboard';
+import { isolatedOrigins, openAs, withActor } from './isolated-session';
 
 export async function verifySupplierDetailScope(orderId: string, privateValue: string) {
   const { api, password } = isolatedOrigins();
@@ -88,4 +91,50 @@ export async function verifyPurchaseEvidenceScope(
     return assertDenied(outsider);
   }, env.namespace + '-b');
   return { supplierDenials, foreignTenantDenials };
+}
+
+export async function verifyPurchaseBrowserAndExpiry(browser: Browser, invoice: string, download: URL, filename: string) {
+  const { api } = isolatedOrigins();
+  expect(download.origin).toBe(api);
+  const foreignBrowserActorId = await withActor('accountant', async outsider => {
+    expect(outsider.user.companyId).not.toBe(env.companyId);
+    const page = await browser.newPage({ serviceWorkers: 'block' });
+    try {
+      await openAs(page, 'accountant', outsider, 'ASABPrototype');
+      const [list] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/company/me/purchases' && r.request().method() === 'GET'),
+        new CompanyShell(page).go('Purchases', 'المشتريات'),
+      ]);
+      expect(list.status()).toBe(200);
+      expect(JSON.stringify(await list.json())).not.toContain(invoice);
+      await expect(page.getByText(invoice, { exact: true })).toHaveCount(0);
+      return outsider.user.id;
+    } finally {
+      await page.close();
+    }
+  }, env.namespace + '-b');
+
+  const expiredDownloadStatus = await withActor('accountant', async reader => {
+    expect(reader.user.companyId).toBe(env.companyId);
+    const read = () => fetch(download, {
+      headers: { Authorization: 'Bearer ' + reader.accessToken, Accept: 'application/json' },
+      redirect: 'manual', signal: AbortSignal.timeout(30_000),
+    });
+    const authorized = await read();
+    expect(authorized.status).toBe(200);
+    await authorized.arrayBuffer();
+    const tokenId = reader.accessToken.split('|')[0] ?? '';
+    expect(/^\d+$/.test(tokenId)).toBe(true);
+    const expire = fileURLToPath(new URL('./expire-purchase-session.py', import.meta.url));
+    execFileSync('python3', [expire, tokenId, reader.user.id, env.companyId]);
+    const expired = await read();
+    expect(expired.status).toBe(401);
+    expect(expired.headers.get('location')).toBeNull();
+    expect(expired.headers.get('content-disposition')).toBeNull();
+    const body = await expired.text();
+    expect(body).not.toContain(filename);
+    expect(body).not.toContain(invoice);
+    return expired.status;
+  });
+  return { foreignBrowserActorId, expiredDownloadStatus };
 }

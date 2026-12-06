@@ -64,6 +64,7 @@ $provisioner = app(Modules\Admin\Services\Testing\StagingHarnessProvisioner::cla
 $manifest = $provisioner->provision($namespace, $password);
 $secondary = $provisioner->provision($namespace.'-b', $password);
 if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
+    (new Modules\FixedAssets\Database\Seeders\AssetTypeSeeder())->run();
     $buyer = new Modules\Admin\Models\AsabUser;
     $buyer->forceFill([
         'company_id' => $manifest['companyId'],

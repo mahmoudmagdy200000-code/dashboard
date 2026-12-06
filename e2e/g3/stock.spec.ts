@@ -3,14 +3,18 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
+import { pngProof } from '../src/acceptance/finance';
+import { branchManager, releaseActors } from '../src/actors';
+import type { AdminSession } from '../src/api/auth';
+import { ok } from '../src/api/shiftCycle';
 import { CompanyShell } from '../src/ui/dashboard';
 import { openAs, withActor } from './isolated-session';
 
-const test = base.extend<{ accountant: { page: Page; actorId: string } }>({
+const test = base.extend<{ accountant: { page: Page; actorId: string; session: AdminSession } }>({
   accountant: async ({ page }, use) => {
     await withActor('accountant', async session => {
       await openAs(page, 'accountant', session);
-      await use({ page, actorId: session.user.id });
+      await use({ page, actorId: session.user.id, session });
     });
   },
 });
@@ -22,7 +26,7 @@ async function evidence(info: TestInfo, actorId: string, scenarioId: string, fac
   });
 }
 
-test('FIX-01 / UAT-FA-01 — accountant registers a synthetic asset and searches the persisted register', async ({ accountant: { page, actorId } }, info) => {
+test('FIX-01 / UAT-FA-01 — accountant registers an asset, branch receives it, and accountant confirms its original value', async ({ accountant: { page, actorId, session } }, info) => {
   const name = 'G3 fixture ' + randomUUID();
   const register = '/api/v1/accountant/assets';
   const opened = page.waitForResponse(r => new URL(r.url()).pathname === register && r.request().method() === 'GET');
@@ -54,11 +58,45 @@ test('FIX-01 / UAT-FA-01 — accountant registers a synthetic asset and searches
   const { data } = await result.json();
   expect(data.map((row: { id: string }) => row.id)).toEqual([asset.id]);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
-  await evidence(info, actorId, 'UAT-FA-01', {
-    branchId, operationId: asset.id, publicId: asset.publicId, costHalalas: asset.costHalalas,
-    before: 'no synthetic asset registered under this name', after: asset.status,
-    stockMovement: 'registration awaits physical receipt',
-  });
+  const manager = await branchManager();
+  try {
+    const base = 'branch-manager/fixed-assets/';
+    const receivables = async () => ok(await manager.api.get(base + 'receive-assets'), 'pending branch receipts').body.data.data;
+    const entry = (await receivables()).find((row: { assetCode: string }) => row.assetCode === asset.publicId);
+    expect(entry).toMatchObject({ toBranchId: branchId, type: 'from_finance' });
+    const zone = ok(await manager.api.post(base + 'zones', { name: 'Synthetic receipt zone ' + randomUUID() }),
+      'create branch zone', 201).body.data;
+    const types = ok(await manager.api.get(base + 'types'), 'read active asset types').body.data.data;
+    expect(types.length).toBeGreaterThan(0);
+    const fields = {
+      type: 'from_finance', 'items[0][assetId]': entry.id, 'items[0][assignedZoneId]': zone.id,
+      'items[0][assetTypeId]': types[0].id, 'items[0][assetCount]': 1, 'items[0][excellentCount]': 1,
+      'items[0][needAttentionCount]': 0, 'items[0][problemCount]': 0, 'items[0][image]': pngProof,
+    };
+    const receive = () => manager.api.call('POST', base + 'receive-assets/confirm', { multipart: fields });
+    const first = ok(await receive(), 'confirm physical receipt', 201).body.data;
+    expect(first.failed).toEqual([]);
+    expect(first.received).toHaveLength(1);
+    const receipt = first.received[0];
+    expect(receipt).toMatchObject({ assetId: entry.id, received_count: 1 });
+    const replay = ok(await receive(), 'repeat identical branch receipt', 201).body.data;
+    expect(replay.received).toEqual([expect.objectContaining({ session_id: receipt.session_id, idempotent_replay: true })]);
+    expect((await receivables()).some((row: { id: string }) => row.id === entry.id)).toBe(false);
+
+    const read = async () => ok(await session.api.get('accountant/assets', { search: asset.publicId }), 'asset register readback').body.data;
+    expect(await read()).toEqual([expect.objectContaining({ id: asset.id, status: 'pending_accountant', receivedById: manager.user.id })]);
+    ok(await session.api.post('accountant/assets/' + asset.id + '/confirm', {}), 'accountant confirms receipt');
+    expect(await read()).toEqual([expect.objectContaining({
+      id: asset.id, branchId, publicId: asset.publicId, receivedById: manager.user.id,
+      status: 'confirmed', originalValueHalalas: 12345, bookValueHalalas: 12345,
+    })]);
+    await evidence(info, actorId, 'UAT-FA-01/05', {
+      branchId, operationId: asset.id, publicId: asset.publicId, receiptId: entry.id, sessionId: receipt.session_id,
+      managerId: manager.user.id, costHalalas: 12345, before: asset.status, after: 'confirmed',
+    });
+  } finally {
+    await releaseActors();
+  }
 });
 
 test('INV-04 — accountant switches between monthly and daily inventory reviews', async ({ accountant: { page, actorId } }, info) => {
