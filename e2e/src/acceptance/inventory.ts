@@ -220,6 +220,33 @@ const csvCell = (value: string | number) => {
   return /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 };
 
+export async function importConsumptionRevision(
+  a: ApiClient, branch: string, date: string, label: string, status: 'PARTIAL' | 'COMPLETE',
+  revision: number, input: ConsumptionLine[],
+) {
+  const source = `${label}-${status}`;
+  const headers = 'branch_code,business_date,item_code,unit_code,consumed_qty,included_waste_qty,revision,day_status,includes_waste,source_ref';
+  const lines = input.map(item => [
+    branch, date, item.id, item.unitCode, item.consumed, 0, revision, status, 'FALSE', source,
+  ].map(csvCell).join(','));
+  const response = await a.call('POST', 'accountant/consumption-imports/preview', {
+    multipart: {
+      file: { name: `${source}.csv`, mimeType: 'text/csv', buffer: Buffer.from([headers, ...lines, ''].join('\n')) },
+      sourceSystem: 'external_pos',
+    },
+  });
+  const batch = passHttp(response, `Preview ${status} consumption`);
+  const batchId = id(batch?.id);
+  if (batch.preview_summary?.valid !== true) {
+    const fields = Array.isArray(batch.validation_errors) ? [...new Set(batch.validation_errors
+      .map((row: { field?: unknown }) => row.field)
+      .filter((field: unknown) => typeof field === 'string' && /^[a-z_,]{1,50}$/.test(field)))].join(', ') : '';
+    throw new Error(`Consumption ${status} preview rejected${fields ? ` on fields ${fields}` : ''}.`);
+  }
+  await post(a, `accountant/consumption-imports/${batchId}/confirm`, `Confirm ${status} consumption`);
+  return { source, batchId };
+}
+
 export async function importConsumption(rt: Runtime) {
   need(rt.refs.inventoryOperation, 'A finalized synthetic count is required.');
   const inv = stockFixture(rt);
@@ -232,27 +259,9 @@ export async function importConsumption(rt: Runtime) {
   expect(now.awaitingConsumption).toBe(true);
   await rt.allowWrites();
   const previewImport = async (status: 'PARTIAL' | 'COMPLETE', revision: number, input: ConsumptionLine[]) => {
-    const source = `${rt.label}-${status}`;
-    const headers = 'branch_code,business_date,item_code,unit_code,consumed_qty,included_waste_qty,revision,day_status,includes_waste,source_ref';
-    const lines = input.map(item => [
-      rt.cfg.branchAId, rt.date, item.id, item.unitCode, item.consumed, 0, revision, status, 'FALSE', source,
-    ].map(csvCell).join(','));
-    const response = await a.call('POST', 'accountant/consumption-imports/preview', {
-      multipart: {
-        file: { name: `${source}.csv`, mimeType: 'text/csv', buffer: Buffer.from([headers, ...lines, ''].join('\n')) },
-        sourceSystem: 'external_pos',
-      },
-    });
-    const batch = passHttp(response, `Preview ${status} consumption`);
-    const batchId = rt.record(`consumption${status}`, batch?.id);
-    if (batch.preview_summary?.valid !== true) {
-      const fields = Array.isArray(batch.validation_errors) ? [...new Set(batch.validation_errors
-        .map((row: { field?: unknown }) => row.field)
-        .filter((field: unknown) => typeof field === 'string' && /^[a-z_,]{1,50}$/.test(field)))].join(', ') : '';
-      throw new Error(`Consumption ${status} preview rejected${fields ? ` on fields ${fields}` : ''}.`);
-    }
-    await post(a, `accountant/consumption-imports/${batchId}/confirm`, `Confirm ${status} consumption`);
-    return source;
+    const imported = await importConsumptionRevision(a, rt.cfg.branchAId, rt.date, rt.label, status, revision, input);
+    rt.record(`consumption${status}`, imported.batchId);
+    return imported.source;
   };
   await previewImport('PARTIAL', 1, coverage.partial);
   const partial = await snapshot(a, rt);

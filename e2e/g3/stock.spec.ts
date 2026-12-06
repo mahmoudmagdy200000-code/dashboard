@@ -8,6 +8,7 @@ import { branchManager, releaseActors } from '../src/actors';
 import type { AdminSession } from '../src/api/auth';
 import { ok } from '../src/api/shiftCycle';
 import { CompanyShell } from '../src/ui/dashboard';
+import { moveReceivedAsset } from './asset-transfer';
 import { openAs, withActor } from './isolated-session';
 
 const test = base.extend<{ accountant: { page: Page; actorId: string; session: AdminSession } }>({
@@ -93,6 +94,10 @@ test('FIX-01 / UAT-FA-01 — accountant registers an asset, branch receives it, 
     await evidence(info, actorId, 'UAT-FA-01/05', {
       branchId, operationId: asset.id, publicId: asset.publicId, receiptId: entry.id, sessionId: receipt.session_id,
       managerId: manager.user.id, costHalalas: 12345, before: asset.status, after: 'confirmed',
+    });
+    const transfer = await moveReceivedAsset(manager, asset.publicId, name, types[0].id);
+    await evidence(info, actorId, 'FIX-01-TRANSFER-AND-DAMAGE', {
+      ...transfer, branchId, senderId: manager.user.id, bookValueHalalas: 12345,
     });
   } finally {
     await releaseActors();

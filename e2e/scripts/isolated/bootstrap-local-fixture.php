@@ -146,6 +146,15 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
         'status' => 'active',
     ]);
 
+    $damageCashier = Modules\Cashier\Models\Cashier::create([
+        'name' => $liabilityEmployee->name,
+        'email' => $namespace.'.damage-responsible@fixture.invalid',
+        'password' => $password,
+        'branch_id' => $manifest['branchId'],
+        'created_by' => $manifest['branchManagerId'],
+        'status' => 'active',
+    ]);
+
     // Supplier identities only. Catalog products and prices are created through the UI.
     foreach (['a', 'b'] as $tag) {
         $email = $namespace.'.supplier-'.$tag.'@fixture.invalid';
@@ -183,6 +192,22 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
         'status' => 'active', 'is_active' => true, 'is_first_login' => false,
     ]);
 
+    $scopeUser = Modules\Admin\Models\AsabUser::create([
+        'company_id' => $manifest['companyId'],
+        'name' => '[HARNESS] Account Scope Transition',
+        'email' => $namespace.'.role-transition@fixture.invalid',
+        'password' => $password,
+        'status' => 'active',
+    ]);
+    $scopeUser->companyMemberships()->create([
+        'company_id' => $manifest['companyId'], 'role_key' => 'accountant',
+        'brand_id' => $manifest['brandId'], 'branch_id' => $manifest['branchId'],
+        'status' => 'active', 'accepted_at' => now(),
+    ]);
+    $scopeUser->roleAssignments()->create([
+        'role_key' => 'accountant', 'scope' => 'brand', 'brand_ids' => [$manifest['brandId']],
+    ]);
+
     // Opening quantities and sender cost only. The test creates the transfer through HTTP.
     $transferItems = [];
     foreach ([['kg', 50, 1175], ['piece', 100, 225]] as [$unit, $quantity, $cost]) {
@@ -202,8 +227,22 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
             $quantity, $quantity * $cost, 0, 0, 0, 0,
             Modules\Inventory\Models\InventoryMonthlyCost::STATUS_APPROVED, $buyer->id,
         );
-        $transferItems[] = ['id' => $item->id, 'opening' => $quantity, 'costHalalas' => $cost];
+        $transferItems[] = ['id' => $item->id, 'opening' => $quantity, 'costHalalas' => $cost, 'unit' => $unit];
     }
+    $closeItems = [];
+    foreach (['count', 'waste'] as $purpose) {
+        $item = Modules\Purchase\Models\Item::create([
+            'name' => 'UAT isolated inventory '.$purpose, 'unit_of_measurement' => 'kg', 'is_active' => true,
+        ]);
+        Modules\Purchase\Models\BranchItem::create([
+            'branch_id' => $branchA->id, 'item_id' => $item->id, 'quantity' => 10, 'unit_price' => 10,
+        ]);
+        Modules\Purchase\Models\BranchInventory::create([
+            'branch_id' => $branchA->id, 'item_id' => $item->id, 'available_quantity' => 10,
+        ]);
+        $closeItems[$purpose] = $item->id;
+    }
+
 
 }
 
@@ -250,11 +289,13 @@ echo json_encode([
     'secondary' => array_intersect_key($secondary, array_flip(['namespace', 'companyId', 'branchId'])),
     'purchasingBranchBId' => $branchB->id ?? null,
     'transferItems' => $transferItems ?? [],
+    'inventoryCloseItems' => $closeItems ?? [],
     'branchManagerId' => $manifest['branchManagerId'],
     'cashierId' => $manifest['legacyDependencies']['cashierId'],
     'shiftTemplateId' => $manifest['legacyDependencies']['shiftTemplateId'],
     'cashierEmployeeId' => $employee?->id,
     'liabilityEmployeeId' => $liabilityEmployee->id ?? null,
+    'damageCashierId' => $damageCashier->id ?? null,
     'aggregatorId' => $aggregator->id,
     'definitionSha256' => $manifest['definitionSha256'],
     'plaintextCredentialIncluded' => false,

@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { CompanyShell } from '../src/ui/dashboard';
 import { env } from '../src/env';
-import { openAs, withActor } from './isolated-session';
+import { expectLogin, loginAdmin, logoutAdmin } from '../src/api/auth';
+import { ok } from '../src/api/shiftCycle';
+import { isolatedOrigins, openAs, withActor } from './isolated-session';
 
 const endpoint = 'company/me/settings';
 const initial = { percentageBasisPoints: 500, capHalalas: 10000 };
@@ -59,4 +62,44 @@ test('DEC-01 — company admin saves exact tolerance and the other tenant keeps 
       }),
     });
   });
+});
+
+test('COMPANY-ROLE-REVOCATION — role replacement revokes the active session within the owning tenant', async ({}, info) => {
+  const { api, password } = isolatedOrigins();
+  const address = env.namespace + '.role-transition@fixture.invalid';
+  const user = expectLogin('fixture role transition', await loginAdmin(api, address, password));
+  let replacement: typeof user | undefined;
+  try {
+    await withActor('company-admin', async admin => {
+      const members = ok(await admin.api.get('company/me/users'), 'read scoped company members').body.data;
+      const member = members.find((row: { email: string }) => row.email === address);
+      expect(member?.roleKey).toBe('accountant');
+      const path = 'company/me/users/' + member.id;
+      const { purchasingBranchBId: branchId } = JSON.parse(readFileSync(process.env.ASSAB_E2E_FIXTURE_MANIFEST!, 'utf8'));
+      const change = { roleKey: 'branch', brandId: null, branchId };
+      const foreign = await withActor('company-admin', other => other.api.call('PATCH', path, { data: change, idempotency: true }), env.namespace + '-b');
+      expect(foreign.status).toBe(404);
+      expect((await user.api.get('company/me/purchases')).status).toBe(200);
+      const updated = ok(await admin.api.call('PATCH', path, { data: change, idempotency: true }), 'replace role and branch').body;
+      expect(updated).toMatchObject({ roleKey: 'branch', branch: { id: branchId } });
+      expect((await user.api.get('auth/me')).status).toBe(401);
+      expect((await user.api.post('auth/refresh', { refreshToken: user.refreshToken })).status).toBe(401);
+
+      replacement = expectLogin('sign in after role replacement', await loginAdmin(api, address, password));
+      const identity = ok(await replacement.api.get('auth/me'), 'read effective permissions after role replacement').body;
+      expect(identity.roles.map((role: { key: string }) => role.key)).toEqual(['branch']);
+      expect(identity.roles[0].branchIds).toEqual([branchId]);
+      expect((await replacement.api.get('company/me/purchases')).status).toBe(403);
+      expect((await replacement.api.get('company/me/branch/overview')).status).toBe(200);
+
+      await info.attach('workflow-evidence', { contentType: 'application/json', body: JSON.stringify({
+        scenarioId: 'COMPANY-ROLE-REVOCATION', memberId: member.id, userId: user.user.id,
+        companyId: admin.user.companyId, changedBy: admin.user.id, branchId, oldRole: 'accountant', newRole: 'branch',
+        foreignStatus: foreign.status, previousSessionStatus: 401,
+      }) });
+    });
+  } finally {
+    await logoutAdmin(replacement);
+    await logoutAdmin(user);
+  }
 });

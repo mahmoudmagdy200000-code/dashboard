@@ -1,3 +1,4 @@
+import { env } from '../src/env';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -93,5 +94,30 @@ export async function reconcileMixedReceipts(input: {
   } finally {
     await page.close();
   }
-  return { ...financial, receipts, totalHalalas: 21448, vatHalalas: 2798, originalUnitPriceHalalas: 4500 };
+  const request = { operationIds: [financial.operationId] };
+  expect((await accountant.api.post('erp/batches', request, true)).status).toBe(403);
+  const selected = await head.api.get('operations/' + financial.operationId);
+  expect(selected.status).toBe(200);
+  const publicId = selected.body.publicId;
+  expect(publicId).toBeTruthy();
+  const batch = await head.api.post('erp/batches', request, true);
+  expect(batch.status, batch.code).toBe(201);
+  expect(batch.body).toMatchObject({ count: 1, totalAmountHalalas: 21448, status: 'exported' });
+  const exported = batch.body.batches[0];
+  expect(exported).toMatchObject({ operationCount: 1, totalAmountHalalas: 21448 });
+  const xlsx = await fetch(new URL('/api/v1/erp/batches/' + exported.batchId + '/download.xlsx', api), {
+    headers: { Authorization: 'Bearer ' + head.accessToken },
+    redirect: 'error', signal: AbortSignal.timeout(30_000),
+  });
+  expect(xlsx.status).toBe(200);
+  const erpWorkbook = info.outputPath('mixed-approved-erp.xlsx');
+  writeFileSync(erpWorkbook, Buffer.from(await xlsx.arrayBuffer()));
+  const erpRows: string[][] = JSON.parse(execFileSync('python3', [reader, erpWorkbook], { encoding: 'utf8' }));
+  expect(erpRows).toHaveLength(2);
+  expect(erpRows[1]?.slice(0, 4)).toEqual([publicId, 'purchases', env.branchId, '21448']);
+  const repeated = await head.api.post('erp/batches', request, true);
+  expect(repeated).toMatchObject({ status: 422, code: 'NO_ELIGIBLE_OPS' });
+  return { ...financial, receipts, totalHalalas: 21448, vatHalalas: 2798,
+    originalUnitPriceHalalas: 4500, erp: { batchId: exported.batchId, publicId, row: erpRows[1] } };
+
 }
