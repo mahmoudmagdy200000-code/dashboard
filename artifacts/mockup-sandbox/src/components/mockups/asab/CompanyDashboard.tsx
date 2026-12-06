@@ -6836,7 +6836,7 @@ function PurchaseLineRow({ operationId, line, locked }:{ operationId:string; lin
   const [editing, setEditing] = useState(false);
   const [ord,   setOrd]   = useState(String(line.ordQty));
   const [rcv,   setRcv]   = useState(line.rcvQty==null ? "" : String(line.rcvQty));
-  const [price, setPrice] = useState(String(Math.round(line.unitPriceHalalas)/100));
+  const [price, setPrice] = useState(line.unitPriceHalalas == null ? "" : String(Math.round(line.unitPriceHalalas)/100));
   const cfg = PLINE_CFG[line.lineMatch?.key] ?? PLINE_CFG.pending;
 
   const save = () => {
@@ -6849,7 +6849,7 @@ function PurchaseLineRow({ operationId, line, locked }:{ operationId:string; lin
   const cancel = () => {
     setOrd(String(line.ordQty));
     setRcv(line.rcvQty==null ? "" : String(line.rcvQty));
-    setPrice(String(Math.round(line.unitPriceHalalas)/100));
+    setPrice(line.unitPriceHalalas == null ? "" : String(Math.round(line.unitPriceHalalas)/100));
     setEditing(false);
   };
 
@@ -6874,7 +6874,14 @@ function PurchaseLineRow({ operationId, line, locked }:{ operationId:string; lin
       <span className="text-center font-mono text-gray-400" title={t("سعر أمر الشراء","PO price")}>{fmtH(line.orderedUnitPriceHalalas)}</span>
       {/* Invoice unit price (editable) */}
       {editing ? (
-        <input value={price} onChange={e=>setPrice(e.target.value)} type="number" step="0.01" className="w-full text-center font-mono border border-purple-200 rounded px-1 py-0.5 text-[11px]"/>
+        <input value={price} onChange={e=>setPrice(e.target.value)} type="number" step="0.01" placeholder={line.unitPriceHalalas == null && Array.isArray(line.priceSegments) && line.priceSegments.length > 0 ? t("متعدد","Mixed") : undefined} className="w-full text-center font-mono border border-purple-200 rounded px-1 py-0.5 text-[11px]"/>
+      ) : line.unitPriceHalalas == null && Array.isArray(line.priceSegments) && line.priceSegments.length > 0 ? (
+        <div className="text-center font-mono text-[10px] text-amber-700 space-y-0.5">
+          <div className="font-bold">{t("أسعار متعددة","Mixed prices")}</div>
+          {line.priceSegments.map((seg, idx) => (
+            <div key={idx} className="text-gray-600">{fmtH(seg.unitPriceHalalas)} × {seg.qty}</div>
+          ))}
+        </div>
       ) : (
         <span className={`text-center font-mono font-bold ${line.priceMatched?"text-gray-700":"text-red-600"}`}>{fmtH(line.unitPriceHalalas)}</span>
       )}

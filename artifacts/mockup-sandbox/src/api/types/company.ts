@@ -407,6 +407,12 @@ export interface OperationsListSummary {
   purchases?: PurchasesSummary;
 }
 
+export interface PurchasePriceSegment {
+  unitPriceHalalas: number;
+  qty: number;
+  totalHalalas: number;
+}
+
 /** Detail line (T06 §2). `rcvQty === null` → pending receipt, never a shortfall. */
 export interface PurchaseLine {
   rowId: string;
@@ -415,10 +421,12 @@ export interface PurchaseLine {
   unit: string;
   ordQty: number;
   rcvQty: number | null;
-  unitPriceHalalas: number;
+  unitPriceHalalas: number | null;
+  unitPriceSar?: number | null;
   orderedUnitPriceHalalas: number;
   totalHalalas: number;
   receivedValueHalalas: number;
+  priceSegments?: PurchasePriceSegment[] | null;
   diffQty: number | null;
   qtyMatched: boolean;
   priceMatched: boolean;
