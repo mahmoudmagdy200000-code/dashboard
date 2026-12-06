@@ -1,0 +1,46 @@
+scenario,layer,IMPLEMENTED,PASSED_ISOLATED,AWAITING_STAGING,AWAITING_DEVICE,FAILED,ACCEPTED,BLOCKED_PRODUCT_DEFECT,outstanding
+DEC-01-COMPANY-TOLERANCE,browser-real-api,yes,yes,yes,no,no,no,no,pin Staging deployment and rerun with authorized synthetic tenants
+PUR-00,browser-real-api,yes,yes,yes,no,no,no,no,procurement creates both items and reads persisted IDs and prices
+PUR-SETUP-00,browser-native,partial,no,yes,yes,no,no,no,external C registration is real UI; C item link requires API; native picker awaiting device
+PUR-E2E-01..11,browser-native,partial,no,yes,yes,no,no,no,branch requests and procurement grouping through physical receipt and accountant/head reconciliation
+PUR-E2E-12-P/D,browser-native,partial,no,yes,yes,no,no,no,native handoff and remaining shortage rejection correction and resubmission variants
+PUR-E2E-13..16,browser-native,partial,no,yes,yes,no,no,no,zero VAT and signed physical returns with financial approvals
+PUR-E2E-17-S/T,browser-native,partial,no,yes,yes,no,no,no,distinct supplier and cross-company order and attachment visibility checks
+PUR-E2E-18..20,browser-native,partial,no,yes,yes,no,no,no,download and reconcile purchase invoice workbook plus duplicate batch and mobile/UX scenarios
+SETUP-00-CODED-LINKS,browser-real-api,yes,yes,yes,yes,no,no,no,A/B portal and C accountant browser registration; C item link API; both branch quote and supplier ID readbacks
+PUR-E2E-12-D-EXACT,browser-real-api,yes,yes,yes,yes,no,no,no,exact five percent with branch-manager approval and financial finalization
+PUR-E2E-12-P-PRICE,browser-real-api,yes,yes,yes,yes,no,no,no,grouped order through ERP eligibility; quantity and correction variants pending
+PUR-E2E-18-INVOICE-RECONCILIATION,laravel-workbook-http,yes,yes,yes,no,no,no,no,V1.4 original regression exports approved 47.25 SAR
+PUR-E2E-20-SUPPLIER-EMPTY,browser-real-api,yes,yes,yes,yes,no,no,no,empty and network recovery slice; track and returns screens remain open
+PUR-R3-POLICY,backend-contract,yes,yes,yes,no,no,no,no,link outcomes to operational R3 test evidence
+P07/R02,http-workflow,yes,yes,yes,yes,no,no,no,V1.4 original handoff and physical return assertions pass on isolated Backend 697f6538
+DAILY-CLOSE-FINAL,browser-native,partial,yes,yes,yes,no,no,no,isolated HTTP lifecycle passes through head final approval and remains pending staging and device
+EMP-0007,backend-contract,yes,yes,yes,no,no,no,no,V1.4 formatted and numeric employee search with scoped records passed T09
+EMP-01-UI,browser-real-api,yes,yes,yes,no,no,no,no,confirm period and role on current staging
+EMP-SETTLEMENT-FULL,browser-native,partial,no,yes,yes,no,no,no,partial and full settlement plus liability and final review
+EMP-SETTLEMENT-PARTIAL-FULL,browser-real-api,yes,yes,yes,yes,no,no,no,advance plus partial and final settlement through head approval and live Excel redownload
+INV-04,browser-real-api,yes,yes,yes,no,no,no,no,operator review with populated dated inventory
+INV-FULL-CLOSE,browser-native,partial,no,yes,yes,no,no,no,PARTIAL COMPLETE correction close late cost decision and actual balance
+WASTE-FULL,browser-native,partial,no,yes,yes,no,no,no,native registration approval final stock write and employee liability
+TRANSFER-FULL,browser-native,partial,no,yes,yes,no,no,no,physical sender and receiver partial receipt discrepancy return and signed quantities/costs
+FIX-01-REGISTER-IMPORT,browser-real-api,yes,yes,yes,no,no,no,no,rerun registration and selective workbook on intended release
+FIX-01-PHYSICAL,browser-native,partial,no,yes,yes,no,no,no,register receive transfer partial acceptance loss and liability
+COMPANY-LIFECYCLE,browser-native,partial,no,yes,yes,no,no,no,first password invite and accept role change revoke sessions and access per company
+ERP-OPENING-REPORTS,browser-real-api,partial,no,yes,no,no,no,no,per-branch opening balances and approved workbook reconciled with sales purchase inventory and employee sources
+G5-ADB-SCREEN-OBSERVATIONS,native-device,yes,no,yes,yes,no,no,no,V1.4 Build 42 physical-device observations and actor evidence pending
+PUR-E2E-12-D-ABOVE-PERCENT,browser-real-api,yes,yes,yes,yes,no,no,no,one halala above 5%; scoped brand owner and one replayed approval
+PUR-E2E-12-D-ABOVE-CAP,browser-real-api,yes,yes,yes,yes,no,no,no,one halala above SAR 100; scoped brand owner and audited ERP amount
+PUR-E2E-12-P-DEC03-AGGREGATE,browser-real-api,yes,yes,yes,yes,no,no,no,three taxable lines reconcile four VAT halalas and ERP total
+PUR-E2E-12-D-DEC02-LATE-COST,browser-real-api,yes,yes,yes,yes,no,no,no,approved closing count and cost period; late delta pending; no movement or revision change
+PUR-E2E-20-SUPPLIER-POPULATED,browser-real-api,yes,yes,yes,yes,no,no,no,pending order amounts and actions across Arabic and English and three widths; track and returns outstanding
+PUR-E2E-02-SUPPLIER-ACCEPT,browser-real-api,yes,yes,yes,yes,no,no,no,pending order accepted via supplier browser; separate rejection and pipeline scenarios remain
+PUR-E2E-17-S/T-LISTS,laravel-http,yes,yes,yes,yes,no,no,no,own-order listing and independent tenant finance list; attachment and detail evidence remain open
+PUR-E2E-19-SPLIT-REPLAY,browser-real-api,yes,yes,yes,yes,no,no,no,two receipt IDs and identical replay with movement and monthly cost readback
+PUR-E2E-12-D-AT-CAP,browser-real-api,yes,yes,yes,yes,no,no,no,branch manager decision at exact SAR 100 cap
+PUR-E2E-12-D-COMBINED-EXCESS,browser-real-api,yes,yes,yes,yes,no,no,no,combined variance and single release of reserved stock
+PUR-E2E-09-SHORTAGE,browser-real-api,yes,yes,yes,yes,no,no,no,accept-as-is posts three of four units and pays 13500 halalas after accountant and head review
+PUR-E2E-12-D-CORRECTION,browser-real-api,yes,yes,yes,yes,no,no,no,price rejection and corrected invoice and head return to review followed by reapproval without an extra stock posting
+PUR-E2E-16-CREDIT,browser-real-api,yes,yes,yes,yes,no,no,no,physical credit and cash refund release one unit each; signed finance and cumulative DEC-01 approvals verified
+PUR-E2E-17-AUTHORIZED-EVIDENCE,browser-real-api,yes,yes,yes,yes,no,no,no,authorized accountant opens invoice attachment viewer; authenticated download matches fixture bytes; full cross-scope detail and download coverage pending
+INV-POST-APPROVAL-RECOUNT,browser-real-api,yes,yes,yes,yes,no,no,no,real count approval then accountant-only correction with actor audit and one negative quantity movement
+PUR-E2E-18-MIXED,browser-real-api,yes,yes,yes,no,no,no,no,approved receipt segments 4600 and 4725 halalas with original PO 4500 and VAT and ERP total reconciled

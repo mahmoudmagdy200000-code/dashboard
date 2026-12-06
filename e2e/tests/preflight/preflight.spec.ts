@@ -142,7 +142,7 @@ test('A08 lifecycle readiness of the fixture for the business date (read-only)',
   traces('api-only');
   const bmLogin = await loginMobile(env.apiOrigin!, 'branch-manager', fixtureEmail(env.namespace, 'branch-manager'), env.password!);
   if (!bmLogin.session) {
-    blocked(`branch-manager mobile login failed (${d(bmLogin.result)}); if 403 FirstLoginRequired, the fixture BM must complete the forced reset or the policy must be relaxed for the fixture`);
+    blocked(`branch-manager mobile login failed (${d(bmLogin.result)}); if 403 FirstLoginRequired, the fixture BM must complete the forced reset`);
   }
   const c = expectLogin('cashier', await loginMobile(env.apiOrigin!, 'cashier', fixtureEmail(env.namespace, 'cashier'), env.password!));
   const bm = bmLogin.session!;
@@ -172,4 +172,5 @@ test('A08 lifecycle readiness of the fixture for the business date (read-only)',
     await logoutMobile(c, 'cashier');
   }
 });
+
 
