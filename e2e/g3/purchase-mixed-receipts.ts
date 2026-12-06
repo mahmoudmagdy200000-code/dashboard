@@ -100,11 +100,21 @@ export async function reconcileMixedReceipts(input: {
   expect(selected.status).toBe(200);
   const publicId = selected.body.publicId;
   expect(publicId).toBeTruthy();
-  const batch = await head.api.post('erp/batches', request, true);
+  const eligible = await head.api.get('head/erp/eligible-operations', { moduleKey: 'purchases', pageSize: 100 });
+  expect(eligible.status).toBe(200);
+  expect(eligible.body.meta.totalPages ?? eligible.body.meta.last_page ?? 1).toBe(1);
+  type Eligible = { id: string; publicId: string; moduleKey: string; branchId: string; amountHalalas: number; operationDate: string };
+  const batchDay = selected.body.date;
+  expect(batchDay).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  const ready = (eligible.body.data as Eligible[]).filter(row => row.operationDate.slice(0, 10) === batchDay);
+  expect(ready).toContainEqual(expect.objectContaining({ id: financial.operationId, publicId, amountHalalas: 21448 }));
+  const expectedRows = ready.map(row => [row.publicId, row.moduleKey, row.branchId, String(row.amountHalalas)]);
+  const expectedTotal = ready.reduce((total, row) => total + row.amountHalalas, 0);
+  const batch = await head.api.post('erp/batches', { operationIds: ready.map(row => row.id) }, true);
   expect(batch.status, batch.code).toBe(201);
-  expect(batch.body).toMatchObject({ count: 1, totalAmountHalalas: 21448, status: 'exported' });
+  expect(batch.body).toMatchObject({ count: 1, totalAmountHalalas: expectedTotal, status: 'exported' });
   const exported = batch.body.batches[0];
-  expect(exported).toMatchObject({ operationCount: 1, totalAmountHalalas: 21448 });
+  expect(exported).toMatchObject({ operationCount: expectedRows.length, totalAmountHalalas: expectedTotal });
   const xlsx = await fetch(new URL('/api/v1/erp/batches/' + exported.batchId + '/download.xlsx', api), {
     headers: { Authorization: 'Bearer ' + head.accessToken },
     redirect: 'error', signal: AbortSignal.timeout(30_000),
@@ -113,11 +123,13 @@ export async function reconcileMixedReceipts(input: {
   const erpWorkbook = info.outputPath('mixed-approved-erp.xlsx');
   writeFileSync(erpWorkbook, Buffer.from(await xlsx.arrayBuffer()));
   const erpRows: string[][] = JSON.parse(execFileSync('python3', [reader, erpWorkbook], { encoding: 'utf8' }));
-  expect(erpRows).toHaveLength(2);
-  expect(erpRows[1]?.slice(0, 4)).toEqual([publicId, 'purchases', env.branchId, '21448']);
+  const actualRows = erpRows.slice(1).map(row => row.slice(0, 4));
+  expect(actualRows).toHaveLength(expectedRows.length);
+  expect(actualRows).toContainEqual([publicId, 'purchases', env.branchId, '21448']);
+  expect(actualRows.sort()).toEqual(expectedRows.sort());
   const repeated = await head.api.post('erp/batches', request, true);
   expect(repeated).toMatchObject({ status: 422, code: 'NO_ELIGIBLE_OPS' });
   return { ...financial, receipts, totalHalalas: 21448, vatHalalas: 2798,
-    originalUnitPriceHalalas: 4500, erp: { batchId: exported.batchId, publicId, row: erpRows[1] } };
+    originalUnitPriceHalalas: 4500, erp: { batchId: exported.batchId, publicId, expectedTotal, rows: actualRows } };
 
 }

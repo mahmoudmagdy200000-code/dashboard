@@ -69,18 +69,18 @@ test('FIX-01 / UAT-FA-01 — accountant registers an asset, branch receives it, 
       'create branch zone', 201).body.data;
     const types = ok(await manager.api.get(base + 'types'), 'read active asset types').body.data.data;
     expect(types.length).toBeGreaterThan(0);
-    const fields = {
-      type: 'from_finance', 'items[0][assetId]': entry.id, 'items[0][assignedZoneId]': zone.id,
+    const fields = (pendingId: string) => ({
+      type: 'from_finance', 'items[0][assetId]': pendingId, 'items[0][assignedZoneId]': zone.id,
       'items[0][assetTypeId]': types[0].id, 'items[0][assetCount]': 1, 'items[0][excellentCount]': 1,
       'items[0][needAttentionCount]': 0, 'items[0][problemCount]': 0, 'items[0][image]': pngProof,
-    };
-    const receive = () => manager.api.call('POST', base + 'receive-assets/confirm', { multipart: fields });
-    const first = ok(await receive(), 'confirm physical receipt', 201).body.data;
+    });
+    const receive = (pendingId: string) => manager.api.call('POST', base + 'receive-assets/confirm', { multipart: fields(pendingId) });
+    const first = ok(await receive(entry.id), 'confirm physical receipt', 201).body.data;
     expect(first.failed).toEqual([]);
     expect(first.received).toHaveLength(1);
     const receipt = first.received[0];
     expect(receipt).toMatchObject({ assetId: entry.id, received_count: 1 });
-    const replay = ok(await receive(), 'repeat identical branch receipt', 201).body.data;
+    const replay = ok(await receive(entry.id), 'repeat identical branch receipt', 201).body.data;
     expect(replay.received).toEqual([expect.objectContaining({ session_id: receipt.session_id, idempotent_replay: true })]);
     expect((await receivables()).some((row: { id: string }) => row.id === entry.id)).toBe(false);
 
@@ -95,7 +95,14 @@ test('FIX-01 / UAT-FA-01 — accountant registers an asset, branch receives it, 
       branchId, operationId: asset.id, publicId: asset.publicId, receiptId: entry.id, sessionId: receipt.session_id,
       managerId: manager.user.id, costHalalas: 12345, before: asset.status, after: 'confirmed',
     });
-    const transfer = await moveReceivedAsset(manager, asset.publicId, name, types[0].id);
+    const companion = ok(await session.api.post('accountant/assets', {
+      name: 'Companion to ' + name, branchId, category: 'equipment', cost: 2500,
+    }, true), 'register second transfer asset', 201).body;
+    const companionReceipt = (await receivables()).find((row: { assetCode: string }) => row.assetCode === companion.publicId);
+    expect(companionReceipt?.id).toBeTruthy();
+    ok(await receive(companionReceipt.id), 'physically receive second asset at source', 201);
+    ok(await session.api.post('accountant/assets/' + companion.id + '/confirm', {}, true), 'confirm second asset at source');
+    const transfer = await moveReceivedAsset(manager, asset.publicId, name, types[0].id, companion.publicId);
     await evidence(info, actorId, 'FIX-01-TRANSFER-AND-DAMAGE', {
       ...transfer, branchId, senderId: manager.user.id, bookValueHalalas: 12345,
     });
