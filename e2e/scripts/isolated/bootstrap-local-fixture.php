@@ -183,6 +183,28 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
         'status' => 'active', 'is_active' => true, 'is_first_login' => false,
     ]);
 
+    // Opening quantities and sender cost only. The test creates the transfer through HTTP.
+    $transferItems = [];
+    foreach ([['kg', 50, 1175], ['piece', 100, 225]] as [$unit, $quantity, $cost]) {
+        $item = Modules\Purchase\Models\Item::create([
+            'name' => '[HARNESS] Transfer '.$unit, 'unit_of_measurement' => $unit, 'is_active' => true,
+        ]);
+        foreach ([$branchA, $branchB] as $branch) {
+            Modules\Purchase\Models\BranchItem::create([
+                'branch_id' => $branch->id, 'item_id' => $item->id, 'quantity' => $quantity, 'unit_price' => $cost / 100,
+            ]);
+            Modules\Purchase\Models\BranchInventory::create([
+                'branch_id' => $branch->id, 'item_id' => $item->id, 'available_quantity' => $quantity,
+            ]);
+        }
+        app(Modules\Admin\Services\MonthlyWeightedCostService::class)->recalculate(
+            $manifest['companyId'], $branchB->id, $item->id, now()->format('Y-m'),
+            $quantity, $quantity * $cost, 0, 0, 0, 0,
+            Modules\Inventory\Models\InventoryMonthlyCost::STATUS_APPROVED, $buyer->id,
+        );
+        $transferItems[] = ['id' => $item->id, 'opening' => $quantity, 'costHalalas' => $cost];
+    }
+
 }
 
 
@@ -227,6 +249,7 @@ echo json_encode([
     'branchId' => $manifest['branchId'],
     'secondary' => array_intersect_key($secondary, array_flip(['namespace', 'companyId', 'branchId'])),
     'purchasingBranchBId' => $branchB->id ?? null,
+    'transferItems' => $transferItems ?? [],
     'branchManagerId' => $manifest['branchManagerId'],
     'cashierId' => $manifest['legacyDependencies']['cashierId'],
     'shiftTemplateId' => $manifest['legacyDependencies']['shiftTemplateId'],

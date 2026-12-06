@@ -13,7 +13,7 @@ def main():
     database = Path(os.environ["DB_DATABASE"]).resolve(strict=True)
     if database != fixture.parent / "assab-e2e-g3.sqlite":
         raise SystemExit("Requires the G3 disposable DB beside its fixture manifest")
-    tenant, branch, item, period = sys.argv[1:]
+    tenant, branch, item, period, *options = sys.argv[1:]
     with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as connection:
         connection.row_factory = sqlite3.Row
         scope = tenant, branch, item
@@ -31,7 +31,14 @@ def main():
                WHERE company_id = ? AND branch_id = ? AND item_id = ? AND year_month = ?""",
             (*scope, period),
         ).fetchone()
-        print(json.dumps({"movements": [dict(row) for row in movements], "monthly": dict(monthly) if monthly else None}))
+        snapshot = {"movements": [dict(row) for row in movements], "monthly": dict(monthly) if monthly else None}
+        if options == ["--stock"]:
+            stock = connection.execute(
+                "SELECT available_quantity FROM branch_inventory WHERE branch_id = ? AND item_id = ?",
+                (branch, item),
+            ).fetchone()
+            snapshot["stock"] = stock["available_quantity"] if stock else None
+        print(json.dumps(snapshot))
 
 
 if __name__ == "__main__":
