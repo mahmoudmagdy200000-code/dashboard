@@ -191,6 +191,23 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
         'password' => $password, 'branch_id' => $branchB->id,
         'status' => 'active', 'is_active' => true, 'is_first_login' => false,
     ]);
+    foreach (['branch' => 'report-branch-b', 'accountant' => 'report-accountant-b'] as $role => $suffix) {
+        $reportActor = Modules\Admin\Models\AsabUser::create([
+            'company_id' => $manifest['companyId'],
+            'name' => '[HARNESS] Branch B '.$role,
+            'email' => $namespace.'.'.$suffix.'@fixture.invalid',
+            'password' => $password,
+            'status' => 'active',
+        ]);
+        $reportActor->companyMemberships()->create([
+            'company_id' => $manifest['companyId'], 'role_key' => $role,
+            'brand_id' => $manifest['brandId'], 'branch_id' => $branchB->id,
+            'status' => 'active', 'accepted_at' => now(),
+        ]);
+        $reportActor->roleAssignments()->create([
+            'role_key' => $role, 'scope' => 'branch', 'branch_ids' => [$branchB->id],
+        ]);
+    }
 
     $scopeUser = Modules\Admin\Models\AsabUser::create([
         'company_id' => $manifest['companyId'],

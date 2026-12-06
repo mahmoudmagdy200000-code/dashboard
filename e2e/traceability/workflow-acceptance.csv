@@ -26,7 +26,7 @@ TRANSFER-FULL,browser-native,partial,no,yes,yes,no,no,no,physical sender and rec
 FIX-01-REGISTER-IMPORT,browser-real-api,yes,yes,yes,no,no,no,no,rerun registration and selective workbook on intended release
 FIX-01-PHYSICAL,browser-native,partial,no,yes,yes,no,no,no,register receive transfer partial acceptance loss and liability
 COMPANY-LIFECYCLE,browser-native,partial,no,yes,yes,no,no,no,first password invite and accept role change revoke sessions and access per company
-ERP-OPENING-REPORTS,browser-real-api,partial,no,yes,no,no,no,no,per-branch opening balances and approved workbook reconciled with sales purchase inventory and employee sources
+ERP-OPENING-REPORTS,cross-module,partial,no,yes,no,no,no,no,see the opening valuation and custody rollover and module-specific ERP rows; whole cross-module source reconciliation remains open
 G5-ADB-SCREEN-OBSERVATIONS,native-device,yes,no,yes,yes,no,no,no,V1.4 Build 42 physical-device observations and actor evidence pending
 PUR-E2E-12-D-ABOVE-PERCENT,browser-real-api,yes,yes,yes,yes,no,no,no,one halala above 5%; scoped brand owner and one replayed approval
 PUR-E2E-12-D-ABOVE-CAP,browser-real-api,yes,yes,yes,yes,no,no,no,one halala above SAR 100; scoped brand owner and audited ERP amount
@@ -57,3 +57,11 @@ WASTE-DAMAGE-HTTP,laravel-http,yes,yes,yes,yes,no,no,no,owner and finance approv
 ERP-APPROVED-RECEIPT-XLSX,browser-real-api,yes,yes,yes,no,no,no,no,final mixed-price receipt reconciles to its 21448-halala row and the other eligible rows for the same day and module; duplicate export denied; downstream connector simulated
 FIX-01-TRANSFER-AND-DAMAGE,browser-real-api,yes,yes,yes,yes,no,no,no,destination receives one of two approved assets; companion remains in source custody; replay denied; loss and damage decisions and original value remain in history
 COMPANY-ROLE-REVOCATION,laravel-http,yes,yes,yes,no,no,no,no,foreign tenant cannot replace membership; same-tenant reassignment revokes access and refresh and enforces the replacement branch role
+ERP-SALES-RECONCILIATION,browser-real-api,yes,yes,yes,no,no,no,no,two branches reconcile 203468 halalas; a pending source stays excluded until approved and goes into a distinct 2261-halala batch; original XLSX stays unchanged; connector simulated
+OPENING-EXCEL-MIG-02,unsupported-by-product,no,no,no,no,no,no,no,pinned application has no dedicated per-branch opening-balance Excel import for stock or cash or custody; malformed file and duplicate import cannot be exercised
+ERP-SIGNED-NON-PURCHASE,unsupported-by-product,no,no,no,no,no,no,no,negative sales and expense report inputs are rejected with 422; no supported negative source was identified for these export workflows; purchasing credits have separate evidence
+GATE-B-PUBLIC,staging-public,yes,no,no,no,no,no,no,Vercel alias resolves to deployment dpl_FRohZ4erivwu6FgJ7QFS4x8wB1uw at fa5fc22f; Dashboard and Backend health 200; protected route 401 without auth; CORS preflight 204
+GATE-B-AUTHENTICATED,staging-readonly,partial,no,yes,no,no,no,no,no authorized fixture credentials or independent Coolify runtime read access are available; the existing dispatcher requires attestation and pins an older release
+OPENING-CUSTODY-ROLLOVER,browser-real-api,yes,yes,yes,no,no,no,no,manager confirms 30000 halalas after accountant browser send; one 4000-halala expense leaves 26000 halalas for next month; peer and foreign branches unchanged
+ERP-OWNER-EXPENSE-RECONCILIATION,laravel-http,yes,yes,yes,no,no,no,no,owner approval creates final mirror of the 4000-halala source expense; accountant and head cannot decide the expense; only head exports; actual XLSX and duplicate prevention verified; connector simulated
+OPENING-STOCK-VALUATION,laravel-http,yes,yes,yes,no,no,no,no,50 measured units per branch reconcile to 58750 and 70000 opening halalas; scoped review and head approval freeze both records; repeat count approval and valuation close add no stock or value

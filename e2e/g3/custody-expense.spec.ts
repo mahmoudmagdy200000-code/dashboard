@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { pngProof } from '../src/acceptance/finance';
 import { adminAs, branchManager, cashierActor, releaseActors } from '../src/actors';
@@ -21,7 +21,30 @@ test('CUSTODY-EXP-LIABILITY — fund and spend branch custody while posting only
   const custody = async () => Number(ok(await branch.api.get('branch-manager/ledger/branch-custody-balance'), 'branch custody').body.data.currentBalance);
   const personal = async () => Number(ok(await branch.api.get('branch-manager/ledger/personal-balance-only'), 'manager cash').body.data.personalCustodyBalance);
 
+  let peer: typeof branch | undefined;
+  let foreign: typeof branch | undefined;
   try {
+    const date = new Date(env.businessDate + 'T00:00:00Z');
+    const nextMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+    const report = async (actor: typeof branch, period: Date) =>
+      ok(await actor.api.get('brand-owner/reports/custody/custody', {
+        month: period.getUTCMonth() + 1, year: period.getUTCFullYear(),
+      }), 'branch-scoped monthly custody report').body.data.branches;
+    const { secondary } = fixture;
+    peer = expectLogin('peer branch', await loginMobile(api, 'branch-manager',
+      env.namespace + '.purchasing-branch-b@fixture.invalid', password));
+    foreign = expectLogin('other company branch', await loginMobile(api, 'branch-manager',
+      secondary.namespace + '.branch-manager@fixture.invalid', password));
+    const recorded = await report(branch, date);
+    expect(recorded).toHaveLength(1);
+    const openingBefore = await report(branch, nextMonth);
+    const peerBefore = await report(peer, nextMonth);
+    const foreignBefore = await report(foreign, nextMonth);
+    for (const rows of [openingBefore, peerBefore, foreignBefore]) expect(rows).toHaveLength(1);
+    expect(peerBefore[0].name).not.toBe(recorded[0].name);
+
+    const custodyPeer = peer;
+    const custodyForeign = foreign;
     await withActor('accountant', async accountant => {
       const initial = await custody();
       const startingSalesCash = await personal();
@@ -73,6 +96,75 @@ test('CUSTODY-EXP-LIABILITY — fund and spend branch custody while posting only
       expect(await personal()).toBe(startingSalesCash);
       expect((await ledger()).movements).toEqual(ledgerBefore.movements);
 
+      const closing = await report(branch, date);
+      const opening = await report(branch, nextMonth);
+      expect(closing).toHaveLength(1);
+      expect(opening).toHaveLength(1);
+      expect(closing[0].amounts).toMatchObject({
+        month_opening_balance: recorded[0].amounts.month_opening_balance,
+        total_cash_in: recorded[0].amounts.total_cash_in + 300,
+        total_cash_out: recorded[0].amounts.total_cash_out + 40,
+        current_balance: initial + 260,
+      });
+      expect(opening[0].amounts).toMatchObject({
+        month_opening_balance: closing[0].amounts.current_balance,
+        total_cash_in: 0, total_cash_out: 0, current_balance: initial + 260,
+      });
+      expect(await report(custodyPeer, nextMonth)).toEqual(peerBefore);
+      expect(await report(custodyForeign, nextMonth)).toEqual(foreignBefore);
+      const head = await adminAs('head-accountant');
+      const eligibleExpenses = ok(await head.api.get('head/erp/eligible-operations', {
+        moduleKey: 'expenses', pageSize: 100,
+      }), 'approved expenses eligible for export').body.data;
+      const expenseOperations = ok(await head.api.get('operations', {
+        moduleKey: 'expenses', pageSize: 100,
+      }), 'find the operation by authoritative expense ID').body.data;
+      const expenseOperation = expenseOperations.find((row: { sourceId: string }) => row.sourceId === paid.id);
+      expect(expenseOperation).toBeDefined();
+      expect(eligibleExpenses).toContainEqual(expect.objectContaining({
+        id: expenseOperation.id, branchId: env.branchId, amountHalalas: 4000,
+      }));
+      const expensePath = 'operations/' + expenseOperation.id;
+      const approvedExpense = ok(await head.api.get(expensePath), 'approved owner expense mirror').body;
+      expect(approvedExpense).toMatchObject({
+        status: 'final-approved', erpPosted: false, sourceId: paid.id, amountHalalas: 4000,
+        payload: { custodyChargeHalalas: 4000, legacyDecision: { byRole: 'brand_owner' } },
+      });
+      expect(await accountant.api.post(expensePath + '/approve', {}, true))
+        .toMatchObject({ status: 409, code: 'EXPENSE_DECISION_NOT_AUTHORIZED' });
+      expect(await head.api.post(expensePath + '/final-approve', {}, true))
+        .toMatchObject({ status: 409, code: 'EXPENSE_DECISION_NOT_AUTHORIZED' });
+      const exportInput = { operationIds: [expenseOperation.id] };
+      expect((await accountant.api.post('erp/batches', exportInput, true)).status).toBe(403);
+      const expenseBatch = ok(await head.api.post('erp/batches', exportInput, true), 'export approved branch expense', 201).body;
+      expect(expenseBatch).toMatchObject({ count: 1, status: 'exported', totalAmountHalalas: 4000 });
+      const batchId = expenseBatch.batches[0].batchId;
+      const expenseXlsx = await fetch(new URL('/api/v1/erp/batches/' + batchId + '/download.xlsx', api), {
+        headers: { Authorization: 'Bearer ' + head.accessToken }, redirect: 'error', signal: AbortSignal.timeout(30_000),
+      });
+      expect(expenseXlsx.status).toBe(200);
+      const expenseWorkbook = info.outputPath('approved-branch-expense.xlsx');
+      writeFileSync(expenseWorkbook, Buffer.from(await expenseXlsx.arrayBuffer()));
+      const xlsxReader = fileURLToPath(new URL('../scripts/read-statement-xlsx.py', import.meta.url));
+      const expenseRows: string[][] = JSON.parse(execFileSync('python3', [xlsxReader, expenseWorkbook], { encoding: 'utf8' }));
+      expect(expenseRows.slice(1)).toEqual([[
+        approvedExpense.publicId, 'expenses', env.branchId, '4000', 'final-approved', approvedExpense.operationDate,
+      ]]);
+      expect(await head.api.post('erp/batches', exportInput, true)).toMatchObject({ status: 422, code: 'NO_ELIGIBLE_OPS' });
+      expect(ok(await head.api.get(expensePath), 'posted expense readback').body.erpPosted).toBe(true);
+      expect(await custody()).toBe(initial + 260);
+      await info.attach('expense-erp-evidence', { contentType: 'application/json', body: JSON.stringify({
+        scenarioId: 'ERP-OWNER-EXPENSE-RECONCILIATION', companyId: env.companyId, branchId: env.branchId,
+        ownerId: owner.user.id, accountantId: accountant.user.id, headId: head.user.id,
+        expenseId: paid.id, operationId: expenseOperation.id, batchId, rows: expenseRows.slice(1), downstreamConnector: 'simulated',
+      }) });
+      await info.attach('custody-opening-evidence', { contentType: 'application/json', body: JSON.stringify({
+        scenarioId: 'OPENING-CUSTODY-ROLLOVER', fundingId: funding, expenseId: paid.id,
+        companyId: env.companyId, actors: [branch.user.id, custodyPeer.user.id, custodyForeign.user.id],
+        branches: [env.branchId, fixture.purchasingBranchBId, secondary.branchId],
+        closing: closing[0].amounts, nextOpening: opening[0].amounts,
+      }) });
+
       const current = ok(await manager.current(branch.api), 'workday').body.data.shift;
       if (current.status === 'not_started') ok(await manager.start(branch.api), 'open the workday');
       const shifts = async () => ok(await cashier.myShifts(clerk.api), 'cashier shifts').body.data as Array<{ id: string }>;
@@ -97,7 +189,6 @@ test('CUSTODY-EXP-LIABILITY — fund and spend branch custody while posting only
       expect(final.balance).toBe(ledgerBefore.balance - 1000);
       expect(final.movementCount).toBe(ledgerBefore.movementCount + 1);
       expect(final.movements[0]).toMatchObject({ movementType: 'debit', runningBalanceHalalas: final.balance });
-      const head = await adminAs('head-accountant');
       const settlementKey = randomUUID();
       const settlementPath = `company/me/employees/${fixture.liabilityEmployeeId}/settle-balance`;
       const settlementBody = { amountHalalas: 1000, reason: 'Settle the approved isolated shortage in full' };
@@ -144,6 +235,8 @@ test('CUSTODY-EXP-LIABILITY — fund and spend branch custody while posting only
       }) });
     });
   } finally {
+    await logoutMobile(peer, 'branch-manager');
+    await logoutMobile(foreign, 'branch-manager');
     await logoutMobile(owner, 'brand-owner');
     await releaseActors();
   }

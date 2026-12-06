@@ -3,7 +3,7 @@ import { fixtureEmail, loginAdmin, expectLogin, logoutAdmin, type AdminSession }
 import { env } from '../src/env';
 
 type Role = 'accountant' | 'company-admin';
-type BrowserRole = Role | 'supplier';
+type BrowserRole = Role | 'supplier' | 'head';
 
 export function isolatedOrigins() {
   if (env.mode !== 'isolated' || !env.password || !env.frontendUrl || !env.apiOrigin) {
