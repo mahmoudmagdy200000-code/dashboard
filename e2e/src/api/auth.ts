@@ -46,7 +46,7 @@ export interface MobileSession {
 }
 
 /** Legacy mobile logins: POST cashier/auth/login | branch-manager/auth/login {identifier,password} → data.token. */
-export async function loginMobile(apiOrigin: string, surface: 'cashier' | 'branch-manager', identifier: string, password: string): Promise<{ session?: MobileSession; result: ApiResult }> {
+export async function loginMobile(apiOrigin: string, surface: 'cashier' | 'branch-manager' | 'brand-owner', identifier: string, password: string): Promise<{ session?: MobileSession; result: ApiResult }> {
   const api = await ApiClient.create(apiOrigin);
   const result = await api.post(`${surface}/auth/login`, { identifier, password });
   const token = result.body?.data?.token;
@@ -70,9 +70,9 @@ export async function logoutAdmin(s?: AdminSession): Promise<void> {
   await s.api.dispose();
 }
 
-export async function logoutMobile(s: MobileSession | undefined, surface: 'cashier' | 'branch-manager'): Promise<void> {
+export async function logoutMobile(s: MobileSession | undefined, surface: 'cashier' | 'branch-manager' | 'brand-owner'): Promise<void> {
   if (!s) return;
   // Verified routes: POST cashier/logout, POST branch-manager/auth/logout.
-  await s.api.post(surface === 'cashier' ? 'cashier/logout' : 'branch-manager/auth/logout').catch(() => undefined);
+  await s.api.post(surface === 'cashier' ? 'cashier/logout' : `${surface}/auth/logout`).catch(() => undefined);
   await s.api.dispose();
 }

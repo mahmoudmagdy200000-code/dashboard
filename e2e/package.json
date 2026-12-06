@@ -1,13 +1,16 @@
 {
   "name": "@assab/e2e-shift-cycle",
   "private": true,
-  "version": "0.1.0",
-  "description": "ASSAB ERP shift-cycle Playwright E2E suite (Business Rules v3.4). Deliberately outside the pnpm workspace.",
+  "version": "0.2.0",
+  "description": "ASSAB ERP Playwright staging acceptance (Business Rules v3.5) with the original shift-cycle tests.",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
+    "acceptance": "node scripts/run-acceptance.mjs",
+    "acceptance:doctor": "node scripts/run-acceptance.mjs --doctor",
+    "acceptance:list": "playwright test --config=playwright.acceptance.config.ts --list",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:unit": "playwright test --project=unit",
     "test:preflight": "ASSAB_E2E_MODE=preflight playwright test --project=preflight",

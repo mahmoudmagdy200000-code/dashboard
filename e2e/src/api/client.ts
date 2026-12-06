@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { request as pwRequest, type APIRequestContext } from '@playwright/test';
-import { redact } from '../redact';
 
 export interface ApiResult<T = any> {
   status: number;
@@ -58,14 +57,17 @@ export class ApiClient {
     return h;
   }
 
-  async call<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, opts: { data?: unknown; params?: Record<string, string | number>; idempotency?: string | true } = {}): Promise<ApiResult<T>> {
+  async call<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, opts: { data?: unknown; params?: Record<string, string | number>; idempotency?: string | true; multipart?: Record<string, string | number | boolean | { name: string; mimeType: string; buffer: Buffer }> } = {}): Promise<ApiResult<T>> {
     const res = await this.ctx.fetch(path.replace(/^\//, ''), {
       method,
       headers: this.headers(opts.idempotency),
       data: opts.data,
+      multipart: opts.multipart,
       params: opts.params,
       failOnStatusCode: false,
       maxRedirects: 0,
+      maxRetries: 0,
+      timeout: 30_000,
     });
     const text = await res.text();
     let body: any = text;
@@ -92,6 +94,6 @@ export class ApiClient {
 
 /** Short, secret-free description of a response for assertion messages. */
 export function describe(r: ApiResult): string {
-  const body = typeof r.body === 'string' ? r.body.slice(0, 300) : JSON.stringify(redact(r.body))?.slice(0, 600);
-  return `HTTP ${r.status}${r.code ? ` ${r.code}` : ''} ${body}`;
+  const code = r.code && /^[A-Z][A-Z0-9_]{1,69}$/.test(r.code) ? ' ' + r.code : '';
+  return `HTTP ${r.status}${code}`;
 }
