@@ -238,12 +238,37 @@ export function PurchaseLinesPanel({ rec, t, onAttach, demoRender }: {
             {lines.map((l: any) => {
               const f = form[l.rowId] ?? { ordQty: "", rcvQty: "", price: "" };
               const qty = l.rcvQty ?? l.qty ?? l.ordQty;
+              const segments: any[] = Array.isArray(l.priceSegments) ? l.priceSegments : [];
+              const hasMixedSegments = (l.unitPriceSar == null && l.unitPriceHalalas == null && segments.length > 0) || segments.length > 1;
               return (
                 <tr key={l.rowId} className="hover:bg-gray-50">
-                  <td className="px-3 py-2.5 font-semibold text-gray-800">{l.item ?? "—"}</td>
+                  <td className="px-3 py-2.5 font-semibold text-gray-800">
+                    <div>{l.item ?? "—"}</div>
+                    {l.diffNoteAr && (
+                      <div className="text-[10px] font-medium text-amber-700 mt-0.5 break-words">{l.diffNoteAr}</div>
+                    )}
+                    {hasMixedSegments && typeof l.orderedUnitPriceHalalas === "number" && (
+                      <div className="text-[10px] font-normal text-gray-500 mt-0.5 font-mono">
+                        {t("سعر الأمر الأصلي:", "PO Price:")} {fmtAmt(l.orderedUnitPriceHalalas / 100, lang)} {t("ر.س", "SAR")}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-3 py-2.5 text-center text-gray-500">{l.unit ?? "—"}</td>
                   <td className="px-3 py-2.5 text-center font-mono text-red-600 font-bold">
-                    {editing ? <input value={f.price} onChange={e => setF(l.rowId, "price", e.target.value)} placeholder={t("ر.س", "SAR")} className="w-16 text-center border border-purple-200 rounded-lg px-1 py-0.5 outline-none focus:border-purple-400" /> : money(l, "unitPriceSar", "unitPriceHalalas")}
+                    {editing ? (
+                      <input value={f.price} onChange={e => setF(l.rowId, "price", e.target.value)} placeholder={hasMixedSegments ? t("متعدد", "Mixed") : t("ر.س", "SAR")} className="w-16 text-center border border-purple-200 rounded-lg px-1 py-0.5 outline-none focus:border-purple-400" />
+                    ) : hasMixedSegments ? (
+                      <div className="space-y-1 text-start inline-block min-w-[130px]">
+                        <span className="inline-block px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                          {t("أسعار معتمدة متعددة", "Mixed approved prices")}
+                        </span>
+                        {segments.map((seg: any, idx: number) => (
+                          <div key={idx} className="text-[10px] text-gray-700 font-normal tabular-nums whitespace-nowrap">
+                            {fmtAmt((seg.unitPriceHalalas ?? 0) / 100, lang)} {t("ر.س", "SAR")} × {seg.qty} = <span className="font-semibold text-blue-700">{fmtAmt((seg.totalHalalas ?? 0) / 100, lang)} {t("ر.س", "SAR")}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : money(l, "unitPriceSar", "unitPriceHalalas")}
                   </td>
                   <td className="px-3 py-2.5 text-center font-mono">
                     <div className="text-gray-600">{money(l, "lastArrivalPriceSar", "lastArrivalPriceHalalas")}</div>
@@ -271,9 +296,31 @@ export function PurchaseLinesPanel({ rec, t, onAttach, demoRender }: {
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] text-gray-500 text-left">
-        {t("إجمالي الفاتورة:", "Invoice Total:")} <span className="font-bold">{fmtAmt(rec.amount, lang)} {t("ر.س", "SAR")}</span> · {t("موثّق", "Documented")} {documentedCount}/{lines.length}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-500">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {(rec.linesTotalSar != null || rec.linesTotalHalalas != null) && (
+            <span>
+              {t("إجمالي البنود:", "Lines Subtotal:")}{" "}
+              <span className="font-mono font-semibold text-gray-700">
+                {fmtAmt(rec.linesTotalSar ?? (rec.linesTotalHalalas / 100), lang)} {t("ر.س", "SAR")}
+              </span>
+            </span>
+          )}
+          {(rec.vatSar != null || rec.vatHalalas != null) && (
+            <span>
+              {t("الضريبة:", "VAT:")}{" "}
+              <span className="font-mono font-semibold text-gray-700">
+                {fmtAmt(rec.vatSar ?? (rec.vatHalalas / 100), lang)} {t("ر.س", "SAR")}
+              </span>
+            </span>
+          )}
+          <span>
+            {t("إجمالي الفاتورة:", "Invoice Total:")}{" "}
+            <span className="font-mono font-bold text-gray-800">{fmtAmt(rec.amount, lang)} {t("ر.س", "SAR")}</span>
+          </span>
+        </div>
+        <span>{t("موثّق", "Documented")} {documentedCount}/{lines.length}</span>
+      </div>
       {rec.actionsNode}
     </div>
   );
@@ -358,7 +405,12 @@ export function AccPurchases({ navigate, setModal, setDetailId, ops, approveOp, 
       date: inv?.date ?? "—",
       status: inv?.status ?? "pending",
       match: inv?.match ?? null,
+      matchLabelAr: inv?.matchLabelAr ?? null,
       amount: typeof inv?.totalHalalas === "number" ? inv.totalHalalas / 100 : (inv?.totalSar ?? 0),
+      linesTotalHalalas: typeof inv?.linesTotalHalalas === "number" ? inv.linesTotalHalalas : null,
+      linesTotalSar: typeof inv?.linesTotalSar === "number" ? inv.linesTotalSar : null,
+      vatHalalas: typeof inv?.vatHalalas === "number" ? inv.vatHalalas : null,
+      vatSar: typeof inv?.vatSar === "number" ? inv.vatSar : null,
       attachments: Array.isArray(inv?.attachments) ? inv.attachments : [],
       attachmentsCount: inv?.attachmentsCount ?? (Array.isArray(inv?.attachments) ? inv.attachments.length : 0),
       documentType: inv?.documentType ?? null,
@@ -513,7 +565,8 @@ export function AccPurchases({ navigate, setModal, setDetailId, ops, approveOp, 
     const matchKey: "exact" | "diff" | "review" | null =
       rec.match === "exact" || rec.match === "diff" || rec.match === "review" ? rec.match : null;
     const cfg = matchKey ? MATCH_CFG[matchKey] : { cls: "bg-gray-100 text-gray-600 border-gray-200", label: String(rec.match) };
-    return <Badge className={`${cfg.cls} border text-[10px]`}>{en ? (rec.match === "exact" ? "Exact" : "Diff") : cfg.label}</Badge>;
+    const enLabel = rec.match === "exact" ? "Exact" : rec.match === "review" ? "Review" : "Diff";
+    return <Badge className={`${cfg.cls} border text-[10px]`}>{en ? enLabel : (rec.matchLabelAr ?? cfg.label)}</Badge>;
   };
 
   const renderRecordActions = (rec: any, recStatus: string) => {
