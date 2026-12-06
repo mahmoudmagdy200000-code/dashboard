@@ -13,7 +13,7 @@
 #
 # Optional: ASSAB_E2E_PORT (8787), ASSAB_E2E_NAMESPACE (assab-ui-qa-20261018),
 #           ASSAB_E2E_FRONTEND_URL + ASSAB_E2E_UI=true to include dashboard UI steps,
-#           ASSAB_E2E_PROJECTS ("lifecycle regression").
+#           ASSAB_E2E_PROJECTS ("lifecycle regression cash-return-review cash-shortage-repayment").
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,7 +23,7 @@ SUITE="$(cd "$HERE/../.." && pwd)"
 PORT="${ASSAB_E2E_PORT:-8787}"
 [[ "$PORT" =~ ^[0-9]{4,5}$ ]] || exit 2
 NS="${ASSAB_E2E_NAMESPACE:-assab-ui-qa-20261018}"
-PROJECTS="${ASSAB_E2E_PROJECTS:-lifecycle regression}"
+PROJECTS="${ASSAB_E2E_PROJECTS:-lifecycle regression cash-return-review cash-shortage-repayment}"
 
 WORK="$(mktemp -d -t assab-e2e-XXXXXX)"
 SERVER_PID=""
@@ -68,6 +68,9 @@ run_project() {
     sleep 0.5
   done
   [[ "$code" == "200" ]] || { stop_server; return 2; }
+  mkdir -p "$SUITE/reports/$project"
+  git -C "$ASSAB_BACKEND_DIR" rev-parse HEAD > "$SUITE/reports/$project/backend-sha.txt"
+  git -C "$SUITE" rev-parse HEAD > "$SUITE/reports/$project/dashboard-sha.txt"
   ( cd "$SUITE" && ASSAB_E2E_REPORT_DIR="$SUITE/reports/$project" npx playwright test --project="$project" "$@" )
   local status=$?
   stop_server

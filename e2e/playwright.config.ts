@@ -46,7 +46,9 @@ export default defineConfig({
     { name: 'lifecycle', testMatch: /lifecycle\/.*\.spec\.ts$/ },
     { name: 'legacy-local-uat', testMatch: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real)\.spec\.ts$/ },
     { name: 'browser-mocked', testMatch: /(?:local-dashboard-fixes|p25-sessions-ca47)\.spec\.ts$/ },
-    { name: 'regression', testIgnore: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real|p25-sessions-ca47|local-dashboard-fixes)\.spec\.ts$/, testMatch: /regression\/.*\.spec\.ts$/ },
+    { name: 'cash-return-review', testMatch: /cash-cycle-regression\.spec\.ts$/, grep: /R05 / },
+    { name: 'cash-shortage-repayment', testMatch: /cash-cycle-regression\.spec\.ts$/, grep: /R06 / },
+    { name: 'regression', grepInvert: /R0[56] /, testIgnore: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real|p25-sessions-ca47|local-dashboard-fixes)\.spec\.ts$/, testMatch: /regression\/.*\.spec\.ts$/ },
   ],
 });
 

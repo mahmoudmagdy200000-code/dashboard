@@ -108,6 +108,43 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
         'brand_ids' => [$manifest['brandId']],
     ]);
 
+    $mobileOwner = Modules\BrandOwner\Models\BrandOwner::create([
+        'name' => $owner->name,
+        'email' => $owner->email,
+        'password' => $password,
+        'status' => 'active',
+        'is_active' => true,
+        'is_first_login' => false,
+    ]);
+    Modules\Admin\Models\AsabIdentityMap::create([
+        'company_id' => $manifest['companyId'],
+        'entity_type' => Modules\Admin\Models\AsabIdentityMap::ENTITY_BRAND_OWNER,
+        'dashboard_type' => 'asab_user',
+        'dashboard_id' => $owner->id,
+        'legacy_type' => 'brand_owner',
+        'legacy_id' => $mobileOwner->id,
+        'match_method' => 'email',
+        'linked_email' => $owner->email,
+        'source' => 'test',
+        'linked_at' => now(),
+    ]);
+
+    // Match the MySQL custody migration: these polymorphic actor IDs may be owners.
+    // The production migration explicitly skips dropping these two obsolete SQLite FKs.
+    Illuminate\Support\Facades\Schema::table('custody_requests', function ($table) {
+        $table->dropForeign(['approved_by']);
+        $table->dropForeign(['rejected_by']);
+    });
+
+    $liabilityEmployee = Modules\Admin\Models\Employee::create([
+        'company_id' => $manifest['companyId'],
+        'branch_id' => $manifest['branchId'],
+        'emp_number' => '6001',
+        'name' => '[HARNESS] Expense Workflow Employee',
+        'role' => 'Branch staff',
+        'status' => 'active',
+    ]);
+
     // Supplier identities only. Catalog products and prices are created through the UI.
     foreach (['a', 'b'] as $tag) {
         $email = $namespace.'.supplier-'.$tag.'@fixture.invalid';
@@ -150,8 +187,8 @@ if (getenv('ASSAB_E2E_PROCUREMENT_FIXTURE') === '1') {
 
 // The lifecycle starts after activation. This is confined to the disposable database.
 Modules\BranchManagers\Models\BranchManager::query()
-    ->findOrFail($manifest["branchManagerId"])
-    ->forceFill(["is_first_login" => false])->save();
+    ->whereKey([$manifest['branchManagerId'], $secondary['branchManagerId']])
+    ->update(['is_first_login' => false]);
 
 $cashier = Modules\Cashier\Models\Cashier::query()->findOrFail($manifest['legacyDependencies']['cashierId']);
 $employee = app(Modules\Admin\Services\MobileCashierMirrorService::class)->mirror($cashier);
@@ -172,7 +209,7 @@ $primary->forceFill([
     'end_time' => $clock->copy()->addMinutes(20)->format('H:i:s'),
 ])->save();
 $regressionTemplates = [];
-foreach ([30, 60] as $index => $offset) {
+foreach ([30, 60, 65, 70, 75, 80] as $index => $offset) {
     $name = '[E2E-REG] '.($index + 1);
     $start = $clock->copy()->addMinutes($offset)->format('H:i:s');
     $end = $clock->copy()->addMinutes($offset + 20)->format('H:i:s');
@@ -193,6 +230,7 @@ echo json_encode([
     'cashierId' => $manifest['legacyDependencies']['cashierId'],
     'shiftTemplateId' => $manifest['legacyDependencies']['shiftTemplateId'],
     'cashierEmployeeId' => $employee?->id,
+    'liabilityEmployeeId' => $liabilityEmployee->id ?? null,
     'aggregatorId' => $aggregator->id,
     'definitionSha256' => $manifest['definitionSha256'],
     'plaintextCredentialIncluded' => false,

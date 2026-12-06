@@ -5,7 +5,7 @@ PUR-SETUP-00,browser-native,partial,no,yes,yes,no,no,no,external C registration 
 PUR-E2E-01..11,browser-native,partial,no,yes,yes,no,no,no,branch requests and procurement grouping through physical receipt and accountant/head reconciliation
 PUR-E2E-12-P/D,browser-native,partial,no,yes,yes,no,no,no,native handoff and remaining shortage rejection correction and resubmission variants
 PUR-E2E-13..16,browser-native,partial,no,yes,yes,no,no,no,zero VAT and signed physical returns with financial approvals
-PUR-E2E-17-S/T,browser-native,partial,no,yes,yes,no,no,no,distinct supplier and cross-company order and attachment visibility checks
+PUR-E2E-17-S/T,browser-native,partial,no,yes,yes,no,no,no,isolated HTTP checks are in PUR-E2E-17-S/T-DETAILS; native evidence pending
 PUR-E2E-18..20,browser-native,partial,no,yes,yes,no,no,no,download and reconcile purchase invoice workbook plus duplicate batch and mobile/UX scenarios
 SETUP-00-CODED-LINKS,browser-real-api,yes,yes,yes,yes,no,no,no,A/B portal and C accountant browser registration; C item link API; both branch quote and supplier ID readbacks
 PUR-E2E-12-D-EXACT,browser-real-api,yes,yes,yes,yes,no,no,no,exact five percent with branch-manager approval and financial finalization
@@ -34,13 +34,19 @@ PUR-E2E-12-P-DEC03-AGGREGATE,browser-real-api,yes,yes,yes,yes,no,no,no,three tax
 PUR-E2E-12-D-DEC02-LATE-COST,browser-real-api,yes,yes,yes,yes,no,no,no,approved closing count and cost period; late delta pending; no movement or revision change
 PUR-E2E-20-SUPPLIER-POPULATED,browser-real-api,yes,yes,yes,yes,no,no,no,pending order amounts and actions across Arabic and English and three widths; track and returns outstanding
 PUR-E2E-02-SUPPLIER-ACCEPT,browser-real-api,yes,yes,yes,yes,no,no,no,pending order accepted via supplier browser; separate rejection and pipeline scenarios remain
-PUR-E2E-17-S/T-LISTS,laravel-http,yes,yes,yes,yes,no,no,no,own-order listing and independent tenant finance list; attachment and detail evidence remain open
+PUR-E2E-17-S/T-LISTS,laravel-http,yes,yes,yes,yes,no,no,no,own-order listing and independent tenant finance list
 PUR-E2E-19-SPLIT-REPLAY,browser-real-api,yes,yes,yes,yes,no,no,no,two receipt IDs and identical replay with movement and monthly cost readback
 PUR-E2E-12-D-AT-CAP,browser-real-api,yes,yes,yes,yes,no,no,no,branch manager decision at exact SAR 100 cap
 PUR-E2E-12-D-COMBINED-EXCESS,browser-real-api,yes,yes,yes,yes,no,no,no,combined variance and single release of reserved stock
 PUR-E2E-09-SHORTAGE,browser-real-api,yes,yes,yes,yes,no,no,no,accept-as-is posts three of four units and pays 13500 halalas after accountant and head review
 PUR-E2E-12-D-CORRECTION,browser-real-api,yes,yes,yes,yes,no,no,no,price rejection and corrected invoice and head return to review followed by reapproval without an extra stock posting
 PUR-E2E-16-CREDIT,browser-real-api,yes,yes,yes,yes,no,no,no,physical credit and cash refund release one unit each; signed finance and cumulative DEC-01 approvals verified
-PUR-E2E-17-AUTHORIZED-EVIDENCE,browser-real-api,yes,yes,yes,yes,no,no,no,authorized accountant opens invoice attachment viewer; authenticated download matches fixture bytes; full cross-scope detail and download coverage pending
+PUR-E2E-17-AUTHORIZED-EVIDENCE,browser-real-api,yes,yes,yes,yes,no,no,no,authorized accountant opens invoice attachment viewer; authenticated download matches fixture bytes
 INV-POST-APPROVAL-RECOUNT,browser-real-api,yes,yes,yes,yes,no,no,no,real count approval then accountant-only correction with actor audit and one negative quantity movement
 PUR-E2E-18-MIXED,browser-real-api,yes,yes,yes,no,no,no,no,approved receipt segments 4600 and 4725 halalas with original PO 4500 and VAT and ERP total reconciled
+R04,laravel-http,yes,yes,yes,no,no,no,no,accountant reallocates SAR 20 from cashier to manager; cash reversal and correction audit survive exact replay
+R05,laravel-http,yes,yes,yes,no,no,no,no,head return to accountant then manager resubmission and final approval on the same shift operation without financial repost
+R06,laravel-http,yes,no,yes,no,yes,no,yes,CASH-16 repayment rejects SAR 5 with HTTP 422 after approved SAR 20 shortage is visible as negative cashier balance
+R07,laravel-http,yes,yes,yes,no,no,no,no,SAR 25 confirmed from SAR 40 counted; SAR 15 remains with sender and confirmation replay has no effect
+CUSTODY-EXP-LIABILITY,browser-real-api,yes,yes,yes,yes,no,no,no,SAR 300 funded by real accountant browser send and manager receipt; SAR 40 expensed once; separate SAR 10 approved employee charge leaves custody at SAR 260
+PUR-E2E-17-S/T-DETAILS,browser-and-laravel-http,yes,yes,yes,yes,no,no,no,authorized supplier detail and accountant invoice viewer; foreign supplier and tenant denied on known synthetic order or evidence IDs without document metadata or redirect

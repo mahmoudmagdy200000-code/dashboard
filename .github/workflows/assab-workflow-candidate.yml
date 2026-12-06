@@ -48,7 +48,7 @@ jobs:
         working-directory: e2e
         env:
           ASSAB_BACKEND_DIR: ${{ github.workspace }}/assab-backend
-          ASSAB_E2E_PROJECTS: lifecycle regression
+          ASSAB_E2E_PROJECTS: lifecycle regression cash-return-review cash-shortage-repayment
           ASSAB_E2E_UI: 'false'
         run: |
           export ASSAB_E2E_FIXTURE_PASSWORD="$(openssl rand -hex 24)"
@@ -62,3 +62,5 @@ jobs:
           path: |
             e2e/reports/lifecycle/
             e2e/reports/regression/
+            e2e/reports/cash-return-review/
+            e2e/reports/cash-shortage-repayment/

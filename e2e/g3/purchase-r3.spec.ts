@@ -9,6 +9,7 @@ import { branchCatalogue, linkedMobileItem } from '../src/acceptance/catalogue';
 import { env } from '../src/env';
 import { CompanyShell } from '../src/ui/dashboard';
 import { correctDailyCount } from './inventory-correction';
+import { verifyOrderHistoryScope, verifyPurchaseEvidenceScope, verifySupplierDetailScope } from './purchase-authorization';
 import { reconcileMixedReceipts } from './purchase-mixed-receipts';
 import { physicalCredit, purchaseFinance } from './purchase-closeout';
 import { isolatedOrigins, openAs, withActor } from './isolated-session';
@@ -536,6 +537,7 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
         expect(Number(current.body.data.invoice.final_amount)).toBe(quantity * 45);
         const financial = await purchaseFinance(accountant.api, head.api, order.id, quantity * 4500, closeout === 'correction');
         let attachmentId: string | undefined;
+        let scopeEvidence;
         if (closeout === 'correction') {
           const path = 'operations/' + financial.operationId;
           const detail = await accountant.api.get(path);
@@ -554,6 +556,19 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
           expect(downloaded.status).toBe(200);
           expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(pngProof.buffer);
           attachmentId = attachment.id;
+          await verifySupplierDetailScope(order.id, product.name);
+          const other = await supplierLogin('b');
+          try {
+            const orderHistory = await verifyOrderHistoryScope(manager.api, order.id, product.name);
+            scopeEvidence = {
+              scenarioIds: ['PUR-E2E-17-S', 'PUR-E2E-17-T'],
+              orderHistory,
+              ...await verifyPurchaseEvidenceScope(financial.operationId, url,
+                [financial.operationId, attachment.id, pngProof.name, reference + '-C'], other),
+            };
+          } finally {
+            await logoutAdmin(other);
+          }
           const reviewPage = await browser.newPage({ serviceWorkers: 'block' });
           try {
             await openAs(reviewPage, 'accountant', accountant, 'ASABPrototype');
@@ -582,7 +597,7 @@ for (const { path, scenarioId, outcome = 'live order, physical receipt, price de
         }
         await info.attach('workflow-evidence', { contentType: 'application/json', body: JSON.stringify({
           scenarioId, layer: 'browser-catalog-and-laravel-http', tenantId: env.companyId, branchId: env.branchId,
-          orderId: order.id, receiptId, receivedQuantity: quantity, paidHalalas: quantity * 4500, rejectionTimelineId, attachmentId,
+          orderId: order.id, receiptId, receivedQuantity: quantity, paidHalalas: quantity * 4500, rejectionTimelineId, attachmentId, scopeEvidence,
           ...financial, credits, actors: { manager: manager.user.id, accountant: accountant.user.id, head: head.user.id },
         }) });
         return;

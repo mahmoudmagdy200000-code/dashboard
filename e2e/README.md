@@ -180,6 +180,18 @@ Shift lifecycle and regression use separate disposable fixtures. P07 and R02
 remain required assertions and fail if handoffs returns HTTP 500. The independent
 EMP-0007 regression is in Backend's T09 suite.
 
+For the V1.4 follow-up, run the isolated runner with
+`ASSAB_E2E_PROJECTS='regression cash-return-review cash-shortage-repayment'`
+and pass `cash-cycle-regression.spec.ts`. The return review and repayment
+projects each get a fresh database. R06 asserts that a real approved SAR 20
+shortage can accept a SAR 5 partial repayment and SAR 15 final repayment.
+It currently fails at the first repayment on Backend 697f6538.
+
+Run the focused browser checks via `e2e/g3/run-local.sh --grep 'PUR-E2E-12-D-CORRECTION|CUSTODY-EXP-LIABILITY'`.
+The purchasing checks use synthetic records and the custody fixture mirrors
+the MySQL custody actor schema by removing its two obsolete SQLite foreign keys.
+JSON, JUnit and HTML reports are under `e2e/reports/` by suite.
+
 For Staging read-only preflight first run `npm run acceptance:doctor` from
 `e2e` with the approved config and read-only deployment attestations.
 It checks the public manifest against the pinned Android identity and verifies
@@ -210,11 +222,10 @@ populated order flows or the physical device.
 
 R3-18 creates a separate direct purchase through final approval, then reads
 the generated purchase board workbook. Supplier, invoice number, receipt
-reference, item and quantity match the source. The unit price assertion is
-red on the combined Backend candidate. The workbook shows the order price of
-45.00 SAR where invoice reconciliation expects the approved 47.25 SAR price.
-The assertion remains required and independent of the R3-12 ERP eligibility
-results.
+reference, item and quantity match the source. On the V1.4 Backend the
+original assertion verifies the approved SAR 47.25 unit price in the workbook
+and the original SAR 45.00 price in PO history. The mixed-receipt variant
+reconciles both prices, VAT and ERP eligibility.
 
 ### Purchasing decision and receipt variants
 

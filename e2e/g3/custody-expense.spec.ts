@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import { pngProof } from '../src/acceptance/finance';
+import { branchManager, cashierActor, releaseActors } from '../src/actors';
+import { expectLogin, loginMobile, logoutMobile } from '../src/api/auth';
+import { cashier, endPayload, findShfForCashierShift, manager, ok, pollFor } from '../src/api/shiftCycle';
+import { env } from '../src/env';
+import { CompanyShell } from '../src/ui/dashboard';
+import { isolatedOrigins, openAs, withActor } from './isolated-session';
+
+test('CUSTODY-EXP-LIABILITY — fund and spend branch custody while posting only a separately approved shortage to the employee', async ({ page }, info) => {
+  const { api, password } = isolatedOrigins();
+  const branch = await branchManager();
+  const clerk = await cashierActor();
+  const owner = expectLogin('fixture brand owner', await loginMobile(api, 'brand-owner',
+    env.namespace + '.purchasing-owner@fixture.invalid', password));
+  const fixture = JSON.parse(readFileSync(process.env.ASSAB_E2E_FIXTURE_MANIFEST!, 'utf8'));
+  const custody = async () => Number(ok(await branch.api.get('branch-manager/ledger/branch-custody-balance'), 'branch custody').body.data.currentBalance);
+  const personal = async () => Number(ok(await branch.api.get('branch-manager/ledger/personal-balance-only'), 'manager cash').body.data.personalCustodyBalance);
+
+  try {
+    await withActor('accountant', async accountant => {
+      const initial = await custody();
+      const startingSalesCash = await personal();
+      const path = `company/me/employees/${fixture.liabilityEmployeeId}/movements`;
+      const ledger = async () => ok(await accountant.api.get(path), 'employee statement').body;
+      const ledgerBefore = await ledger();
+      const funding = ok(await branch.api.post('custody/request-cashin', {
+        requestedAmount: 300, purpose: 'Synthetic expense float', preferredReceiptMethod: 'bank_transfer',
+      }), 'request 300 SAR', 201).body.data.requestId;
+      const request = 'custody/requests/' + funding;
+      expect((await accountant.api.post(request + '/approve', {})).status).toBe(403);
+      expect(ok(await owner.api.post(request + '/approve', {}), 'owner approves funding').body.data.status).toBe('approved');
+      expect(await custody()).toBe(initial);
+
+      await openAs(page, 'accountant', accountant);
+      await new CompanyShell(page).go('Cash Custody Management', 'إدارة العهدة النقدية');
+      const panel = page.getByRole('heading', { name: 'Branch Custody Funding Requests' }).locator('..');
+      await panel.getByRole('button', { name: 'Execute Funding Send' }).click();
+      const reference = 'UAT-FUND-' + randomUUID();
+      await panel.getByPlaceholder('Bank transfer reference (required)').fill(reference);
+      await panel.getByLabel('Bank transfer slip').setInputFiles(pngProof);
+      const receipt = page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/api/v1/' + request + '/execute' && response.request().method() === 'POST');
+      await panel.getByRole('button', { name: 'Confirm Send & Attach Proof' }).click();
+      expect((await receipt).status()).toBe(200);
+      await expect(panel.getByText('Executed, awaiting manager receipt')).toBeVisible();
+      expect(await custody()).toBe(initial);
+      const received = ok(await branch.api.post(request + '/confirm-receipt', {}), 'manager confirms receipt').body.data;
+      expect(received.status).toBe('completed');
+      expect((await branch.api.post(request + '/confirm-receipt', {})).status).toBe(422);
+      expect(await custody()).toBe(initial + 300);
+
+      const expense = 'branch-manager/expenses/quick-cash';
+      const key = randomUUID();
+      const body = {
+        expense_date: env.businessDate, expense_name: 'Synthetic approved branch expense',
+        total_amount: 40, payment_method: 'custody', is_draft: false,
+        items: [{ title: 'Supplies', amount: 40 }],
+      };
+      const paid = ok(await branch.api.post(expense, body, key), 'submit expense from custody', 201).body.data;
+      expect(ok(await branch.api.post(expense, body, key), 'replay expense submission', 201).body.data.id).toBe(paid.id);
+      expect(await custody()).toBe(initial + 260);
+      const review = { review_revision: 1 };
+      const approval = 'brand-owner/expenses/' + paid.id + '/approve';
+      ok(await owner.api.post(approval, review), 'owner approves expense');
+      expect((await owner.api.post(approval, review)).status).toBe(400);
+      expect(await custody()).toBe(initial + 260);
+      expect(await personal()).toBe(startingSalesCash);
+      expect((await ledger()).movements).toEqual(ledgerBefore.movements);
+
+      const current = ok(await manager.current(branch.api), 'workday').body.data.shift;
+      if (current.status === 'not_started') ok(await manager.start(branch.api), 'open the workday');
+      const shifts = async () => ok(await cashier.myShifts(clerk.api), 'cashier shifts').body.data as Array<{ id: string }>;
+      const prior = new Set((await shifts()).map(row => row.id));
+      ok(await manager.assign(branch.api, clerk.user.id, fixture.shiftTemplateId, env.businessDate), 'assign synthetic shift');
+      const shift = (await shifts()).find(row => !prior.has(row.id));
+      expect(shift).toBeDefined();
+      ok(await cashier.start(clerk.api, shift!.id), 'start synthetic shift');
+      ok(await cashier.endOnly(clerk.api, shift!.id, endPayload({
+        grossSar: '100.00', cardSar: '50.00', appsSar: '10.00', aggregatorId: fixture.aggregatorId,
+        countedSar: '30.00', confirmedOpeningSar: '0.00',
+      }, '40.00', [{ type: 'employee', id: fixture.liabilityEmployeeId, amountSar: '10.00' }])), 'submit separate shortage');
+      const { op, detail } = await pollFor('shortage operation', async () => {
+        const result = await findShfForCashierShift(accountant.api, env.branchId, shift!.id);
+        return result.op ? result : undefined;
+      });
+      expect(detail.payload).toMatchObject({ cashExpectedHalalas: 4000, cashActualHalalas: 3000, varianceHalalas: -1000 });
+      const approve = () => manager.approveLiability(branch.api, shift!.id, detail.liability.version, detail.reportRevision);
+      ok(await approve(), 'approve employee responsibility');
+      expect([200, 409]).toContain((await approve()).status);
+      const final = await ledger();
+      expect(final.balance).toBe(ledgerBefore.balance - 1000);
+      expect(final.movementCount).toBe(ledgerBefore.movementCount + 1);
+      expect(final.movements[0]).toMatchObject({ movementType: 'debit', runningBalanceHalalas: final.balance });
+      expect(await custody()).toBe(initial + 260);
+      expect(await personal()).toBe(startingSalesCash);
+      await info.attach('workflow-evidence', { contentType: 'application/json', body: JSON.stringify({
+        scenarioId: 'CUSTODY-EXP-LIABILITY', companyId: env.companyId, branchId: env.branchId,
+        ownerId: owner.user.id, accountantId: accountant.user.id, managerId: branch.user.id,
+        cashierId: clerk.user.id, employeeId: fixture.liabilityEmployeeId, funding, reference, expenseId: paid.id,
+        operationId: op!.id, sourceShiftId: shift!.id, movementRef: final.movements[0].ref,
+        initialCustodyHalalas: initial * 100, finalCustodyHalalas: (initial + 260) * 100,
+        expenseHalalas: 4000, liabilityHalalas: 1000,
+      }) });
+    });
+  } finally {
+    await logoutMobile(owner, 'brand-owner');
+    await releaseActors();
+  }
+});
