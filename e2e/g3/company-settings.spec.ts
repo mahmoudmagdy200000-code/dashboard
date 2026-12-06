@@ -114,10 +114,14 @@ test('COMPANY-ROLE-REVOCATION — role replacement revokes the active session wi
         const restored = ok(await resumed.api.get('auth/me'), 're-enabled role scope').body;
         expect(restored.roles.map((role: { key: string }) => role.key)).toEqual(['branch']);
         expect(restored.roles[0].branchIds).toEqual([branchId]);
-        const foreignArchive = await withActor('company-admin', other =>
-          other.api.call('DELETE', path), env.namespace + '-b');
-        expect(foreignArchive.status).toBe(404);
-        expect((await admin.api.call('DELETE', path)).status).toBe(204);
+        const deleteMember = async (actor: typeof user): Promise<number> =>
+          (await fetch(new URL('/api/v1/' + path, api), {
+            method: 'DELETE', headers: { Authorization: 'Bearer ' + actor.accessToken },
+            redirect: 'error', signal: AbortSignal.timeout(30_000),
+          })).status;
+        const foreignArchive = await withActor('company-admin', other => deleteMember(other), env.namespace + '-b');
+        expect(foreignArchive).toBe(404);
+        expect(await deleteMember(admin)).toBe(204);
         expect((await resumed.api.get('auth/me')).status).toBe(401);
         expect((await resumed.api.post('auth/refresh', { refreshToken: resumed.refreshToken })).status).toBe(401);
       } finally {
