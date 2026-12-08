@@ -28,7 +28,13 @@ test("company and accountant shift screens retain a review slot with no legacy c
     const body = component(source, name);
     assert.match(body, /مراجعة الورديات/);
     assert.match(body, /tab ===? "close"|tab==="close"/);
-    assert.doesNotMatch(body, /useCloseShift|closeShiftMut|submitClose|setTab\("close"\)|ShiftCloseCard|cashActualHalalas/);
+    if (name === "AccCompanyShifts") {
+      assert.match(body, /setTab\("close"\)/, "a selected company shift may navigate to its review tab");
+    } else {
+      assert.match(body, /id: "close" as const, label: "📋 مراجعة الورديات"/);
+      assert.match(body, /onClick=\{\(\) => setTab\(t\.id\)\}/, "an accountant may navigate to the review tab");
+    }
+    assert.doesNotMatch(body, /useCloseShift|closeShiftMut|submitClose|ShiftCloseCard|cashActualHalalas/);
     assert.doesNotMatch(body, /تأكيد إغلاق الشفت|onClick=\{doClose\}/);
   }
 });

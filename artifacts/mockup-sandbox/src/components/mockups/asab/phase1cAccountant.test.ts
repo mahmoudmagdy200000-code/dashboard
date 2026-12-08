@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getSalesActionPolicy, salesBulkApprovalIds } from "./salesActionGuards.ts";
+import { getHeadReviewPolicy, headLegacyBulkIds } from "./headReviewGuards.ts";
 import { fmtAmt } from "./_shared/formatters.ts";
 
 function norm(s: string): string {
@@ -118,6 +119,13 @@ test("Phase 1C EXP-06: Negative authorization ensures Accountant and Head Accoun
   assert.equal(headPolicy.return, false, "Head Accountant must not have return for expenses");
   assert.equal(headPolicy.returnForReview, false, "Head Accountant must not have returnForReview for expenses");
 
+  const approvedExpense = { id: "exp-1", moduleKey: "expenses", status: "approved" };
+  const headExpensePolicy = getHeadReviewPolicy(approvedExpense, "head");
+  assert.equal(headExpensePolicy.finalApprove, false, "Head Accountant must not final-approve expenses under EXP-06");
+  assert.equal(headExpensePolicy.returnForReview, false, "Head Accountant must not reject/return expenses under EXP-06");
+  assert.equal(headExpensePolicy.blockedReason, "expense_owner_decision_required");
+  assert.deepEqual(headLegacyBulkIds([approvedExpense], ["exp-1"], "head"), [], "Head expense bulk approval is denied by the current policy seam");
+
   // 2. salesBulkApprovalIds filtering
   const bulkResult = salesBulkApprovalIds([expenseOp], ["exp-1"], "accountant");
   assert.deepEqual(bulkResult, [], "salesBulkApprovalIds must exclude expense IDs");
@@ -136,7 +144,8 @@ test("Phase 1C EXP-06: Negative authorization ensures Accountant and Head Accoun
     readFileSync(new URL("./CompanyDashboard.tsx", import.meta.url), "utf8")
   );
   assert.ok(dash.includes('op.module === "expenses" ?'), "CompanyDashboard OpRow guards expenses from approval/rejection");
-  assert.ok(dash.includes('moduleKey === "expenses" ?'), "CompanyDashboard HeadModulePage guards expense module from bulkFinalApprove");
+  assert.ok(dash.includes('headLegacyBulkIds(ops, moduleBulkIds, "head"'), "HeadModulePage applies the current final-approval policy to bulk actions");
+  assert.ok(dash.includes('getHeadReviewPolicy(op,"head").finalApprove'), "Head operation rows use the current final-approval policy");
   assert.ok(dash.includes('if (op && ("module" in op ? op.module : op.moduleKey) === "expenses") return;'), "CompanyDashboard approve mutation guards expenses fail-closed");
 });
 
