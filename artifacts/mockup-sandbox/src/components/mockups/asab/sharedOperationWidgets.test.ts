@@ -101,13 +101,13 @@ test("formatters: date helpers and opDetailPage routing", () => {
   const testDate = new Date(2026, 9, 22); // 22 Oct 2026 (Thursday)
   const todayAr = formatTodayLong("ar", testDate);
   const todayEn = formatTodayLong("en", testDate);
-  assert.match(todayAr, /22/);
+  assert.match(todayAr, /٢٢/);
   assert.match(todayAr, /أكتوبر/);
   assert.match(todayEn, /October 22, 2026/);
 
   const monthAr = formatMonthLong("ar", testDate);
   const monthEn = formatMonthLong("en", testDate);
-  assert.equal(monthAr, "أكتوبر 2026");
+  assert.equal(monthAr, "أكتوبر ٢٠٢٦");
   assert.equal(monthEn, "October 2026");
 
   assert.equal(formatDateLong("ar", null), "");
