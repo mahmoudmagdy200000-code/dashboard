@@ -30,17 +30,33 @@ test("S1H-F06: a shared query completing after role purge cannot restore old dat
 // Execute the actual parent callback, not a hand-copied async submit simulation.
 function clarification(allowed = true) {
   const source = readFileSync(new URL("./CompanyDashboard.tsx", import.meta.url), "utf8");
-  const start = source.indexOf("  const clarifyModalProps = {");
-  const end = source.indexOf("\n  };", start) + 5;
-  assert.ok(start >= 0 && end > start);
-  const js = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+  const sourceFile = ts.createSourceFile("CompanyDashboard.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let declaration: ts.VariableDeclaration | undefined;
+  const findDeclaration = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "clarifyModalProps") {
+      declaration = node;
+      return;
+    }
+    ts.forEachChild(node, findDeclaration);
+  };
+  findDeclaration(sourceFile);
+  const statement = declaration?.parent?.parent;
+  assert.ok(statement && ts.isVariableStatement(statement), "CompanyDashboard must declare clarifyModalProps");
+  const js = ts.transpileModule(statement.getText(sourceFile), {
+    fileName: "CompanyDashboard.tsx",
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.None,
+      jsx: ts.JsxEmit.React,
+    },
+  }).outputText;
   let closed = false, calls = 0, resolve!: () => void, reject!: (error: unknown) => void;
   const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
   const lock = { current: false };
-  const props = new Function("clarifyingId", "clarifyingOp", "runOperationAction", "clarifyMut", "setClarifyingId", "actionLock", "setActionsPending", js + ";return clarifyModalProps;")(
-    "own-operation", { refNum: "synthetic" }, (_id: string, _action: string, effect: () => void) => { if (!allowed) return false; effect(); return true; },
+  const props = new Function("React", "clarifyingId", "clarifyingOp", "isDailyCloseClarification", "clarificationShift", "runOperationAction", "clarifyMut", "setClarifyingId", "setClarificationShift", "actionLock", "setActionsPending", js + ";return clarifyModalProps;")(
+    React, "own-operation", { refNum: "synthetic" }, false, "", (_id: string, _action: string, effect: () => void) => { if (!allowed) return false; effect(); return true; },
     { mutate: () => { calls++; }, mutateAsync: () => { calls++; return promise; } },
-    () => { closed = true; }, lock, () => {},
+    () => { closed = true; }, () => {}, lock, () => {},
   );
   return { props, resolve, reject, lock, closed: () => closed, calls: () => calls };
 }
@@ -50,14 +66,17 @@ test("S1H-F20: clarification parent keeps the modal open until the real mutation
   const pending = state.props.onSubmit({ message: "synthetic clarification" });
   assert.equal(state.closed(), false);
   assert.equal(state.calls(), 1);
+  assert.equal(state.lock.current, true);
   state.resolve(); await pending;
   assert.equal(state.closed(), true);
+  assert.equal(state.lock.current, false);
 });
 
 for (const status of [403, 409]) test(`S1H-F20: clarification propagates ${status}, retains the modal and releases its lock`, async () => {
   const state = clarification();
   const pending = state.props.onSubmit({ message: "synthetic clarification" });
   assert.equal(state.closed(), false);
+  assert.equal(state.lock.current, true);
   state.reject({ status });
   await assert.rejects(pending, (error: any) => error.status === status);
   assert.equal(state.closed(), false);
@@ -69,15 +88,18 @@ test("S1H-F20: denied clarification sends no mutation and does not close as succ
   await assert.rejects(Promise.resolve(state.props.onSubmit({ message: "synthetic clarification" })));
   assert.equal(state.calls(), 0);
   assert.equal(state.closed(), false);
+  assert.equal(state.lock.current, false);
   state.resolve();
 });
 
 test("S1H-F20: duplicate clarification cannot send a second request", async () => {
   const state = clarification();
   const first = state.props.onSubmit({ message: "synthetic clarification" });
+  assert.equal(state.lock.current, true);
   await assert.rejects(Promise.resolve(state.props.onSubmit({ message: "duplicate" })));
   assert.equal(state.calls(), 1);
   state.resolve(); await first;
+  assert.equal(state.lock.current, false);
 });
 
 test("S1H-F07 source invariant: shared widgets never assign arbitrary server links to window.location.hash", () => {
