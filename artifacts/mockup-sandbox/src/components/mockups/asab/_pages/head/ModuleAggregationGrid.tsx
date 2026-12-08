@@ -11,8 +11,8 @@ export type ModuleAggState =
   | "incomplete"          // has pending operations — needs accountant review
   | "ready_consolidation" // all ops reviewed by accountant — ready for head approval
   | "consolidated"        // all approved/final-approved — accounting entry locked
-  | "ready_erp"           // consolidated + no ERP batch yet — ready to export
-  | "exported"            // all final-approved ops are ERP-posted
+  | "ready_erp"           // consolidated + no ASSAB export batch yet
+  | "exported"            // all final-approved ops have an ASSAB batch record
   | "erp_imported";       // ★ aspirational — ERP acknowledged receipt (not in state machine)
 
 export interface ModuleAggCfg { label: string; sublabel: string; step: number; cls: string; dot: string; headerCls: string }
@@ -21,8 +21,8 @@ export const MODULE_AGG_CFG: Record<ModuleAggState, ModuleAggCfg> = {
   incomplete: { label: "غير مكتمل", sublabel: "توجد عمليات بحاجة إلى مراجعة", step: 1, cls: "bg-red-50 text-red-700 border-red-200", dot: "bg-red-500", headerCls: "text-red-700" },
   ready_consolidation: { label: "جاهز للتجميع", sublabel: "كل البيانات راجعة — ابدأ التجميع", step: 2, cls: "bg-amber-50 text-amber-700 border-amber-200", dot: "bg-amber-500", headerCls: "text-amber-700" },
   consolidated: { label: "مُجمَّع", sublabel: "قيد محاسبي مُغلق — جاهز للدفعة", step: 3, cls: "bg-sky-50 text-sky-700 border-sky-200", dot: "bg-sky-500", headerCls: "text-sky-700" },
-  ready_erp: { label: "جاهز لـ ERP", sublabel: "دفعة جاهزة للإرسال", step: 4, cls: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500", headerCls: "text-emerald-700" },
-  exported: { label: "مُصدَّر", sublabel: "مُرحَّل في ERP — انتظار التأكيد", step: 5, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", dot: "bg-indigo-500", headerCls: "text-indigo-700" },
+  ready_erp: { label: "جاهز لدفعة ASSAB", sublabel: "جاهز للتسجيل المحلي", step: 4, cls: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500", headerCls: "text-emerald-700" },
+  exported: { label: "دفعة مسجلة", sublabel: "مسجلة في ASSAB — الاستيراد الخارجي غير مؤكد", step: 5, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", dot: "bg-indigo-500", headerCls: "text-indigo-700" },
   erp_imported: { label: "مُستورَد في ERP ★", sublabel: "ERP أكّد الاستلام — مرحلة مستقبلية", step: 6, cls: "bg-purple-50 text-purple-700 border-purple-200", dot: "bg-purple-500", headerCls: "text-purple-700" },
 };
 
@@ -70,8 +70,8 @@ export const EN_MODULE_AGG: Record<string, { label: string; sublabel: string }> 
   incomplete: { label: "Needs Review", sublabel: "Entries need review" },
   ready_consolidation: { label: "Ready to Consolidate", sublabel: "All entries reviewed — start consolidation" },
   consolidated: { label: "Consolidated", sublabel: "Accounting entry locked — ready to batch" },
-  ready_erp: { label: "Ready for ERP", sublabel: "Batch ready to send" },
-  exported: { label: "Exported", sublabel: "Posted to ERP — awaiting confirmation" },
+  ready_erp: { label: "Ready for ASSAB Batch", sublabel: "Ready to record locally" },
+  exported: { label: "Batch Recorded", sublabel: "Recorded in ASSAB — external ERP import unconfirmed" },
   erp_imported: { label: "Imported in ERP ★", sublabel: "ERP acknowledged receipt — future stage" },
 };
 
@@ -334,14 +334,14 @@ export function ModuleAggregationGrid({ ops, moduleAggregation = [], navigate }:
                     <div className="bg-white rounded-xl border border-emerald-200 overflow-hidden">
                       <div className="px-4 py-2 bg-emerald-50 border-b border-emerald-100 flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <span className="text-[11px] font-bold text-emerald-800">{t("جاهز للإرسال لـ ERP", "Ready to Send to ERP")}</span>
+                        <span className="text-[11px] font-bold text-emerald-800">{t("جاهز لتسجيل دفعة ASSAB", "Ready to record an ASSAB batch")}</span>
                         <span className="text-[10px] text-emerald-600 mr-auto font-mono font-bold">
                           {fmtAmt(aggregateOpsAmount(readyForErp))} {t("ر.س", "SAR")}
                         </span>
                       </div>
                       <div className="px-4 py-3">
-                        <p className="text-xs text-gray-500">{displayDigits(readyForErp.length, lang)} {t("عملية مُعتمدة نهائياً لم تُضَم لدفعة ERP بعد", "final-approved entries not yet added to an ERP batch")}</p>
-                        <p className="text-[10px] text-gray-400 mt-0.5">{t("ادمجها في الدفعة القادمة من صفحة التصدير لـ ERP", "Add them to the next batch from the ERP Export page")}</p>
+                        <p className="text-xs text-gray-500">{displayDigits(readyForErp.length, lang)} {t("عملية مُعتمدة نهائياً لم تُسجل في دفعة ASSAB بعد", "final-approved entries not yet recorded in an ASSAB batch")}</p>
+                        <p className="text-[10px] text-gray-400 mt-0.5">{t("سجلها في دفعة التصدير داخل ASSAB", "Record them in an ASSAB export batch")}</p>
                       </div>
                     </div>
                   );
@@ -357,7 +357,7 @@ export function ModuleAggregationGrid({ ops, moduleAggregation = [], navigate }:
                     <div className="bg-white rounded-xl border border-indigo-100 overflow-hidden">
                       <div className="px-4 py-2 bg-indigo-50 border-b border-indigo-100 flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                        <span className="text-[11px] font-bold text-indigo-800">{t("مُرحَّلة في ERP — دفعات مُغلقة", "Posted to ERP — Closed Batches")}</span>
+                        <span className="text-[11px] font-bold text-indigo-800">{t("دفعات تصدير مسجلة في ASSAB — الاستيراد الخارجي غير مؤكد", "ASSAB export batches recorded — external import unconfirmed")}</span>
                         <span className="text-[10px] text-indigo-600 mr-auto font-mono font-bold">
                           {fmtAmt(aggregateOpsAmount(posted))} {t("ر.س", "SAR")}
                         </span>

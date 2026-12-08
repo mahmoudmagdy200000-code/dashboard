@@ -107,14 +107,14 @@ export function HeadAccountantDashboard() {
         {/* Header */}
         <div>
           <h2 className="font-bold text-gray-800 text-xl">👔 لوحة رئيس الحسابات</h2>
-          <p className="text-gray-400 text-sm">الإشراف على 4 محاسبين · 100 فرع · الاعتماد النهائي وترحيل ERP</p>
+          <p className="text-gray-400 text-sm">الإشراف على 4 محاسبين · 100 فرع · الاعتماد النهائي وتسجيل دفعات التصدير داخل ASSAB</p>
         </div>
 
         {/* KPIs */}
         <div className="grid grid-cols-5 gap-4">
           {[
             { label: "عمليات وافق عليها المحاسبون", value: "78", sub: "تنتظر اعتمادي النهائي", color: "border-l-amber-500" },
-            { label: "اعتمدتها اليوم", value: "45", sub: "تم الترحيل لـ ERP", color: "border-l-emerald-500" },
+            { label: "اعتمدتها اليوم", value: "45", sub: "تم تسجيل دفعة التصدير في ASSAB · الاستيراد الخارجي غير مؤكد", color: "border-l-emerald-500" },
             { label: "المحاسبون الأربعة", value: "4/4", sub: "نشطون الآن", color: "border-l-blue-500" },
             { label: "عمليات مرفوضة (للمراجعة)", value: "3", sub: "يجب مراجعتها", color: "border-l-red-500" },
             { label: "معدل الأداء العام", value: "87%", sub: "هذا الشهر", color: "border-l-purple-500" },

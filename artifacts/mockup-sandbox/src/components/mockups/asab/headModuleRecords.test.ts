@@ -30,7 +30,7 @@ test("Head module history renders final and pending operations when the approval
   const ar = renderHistory("sales", "ar", client);
   assert.match(ar, /OPS-0010/);
   assert.match(ar, /OPS-0011/);
-  assert.match(ar, /مُرحّلة لـ ERP/);
+  assert.match(ar, /دفعة مسجلة في ASSAB/);
   assert.match(ar, /قيد المراجعة/);
   assert.match(ar, /٩٥٠٫٠٠/);
   assert.match(ar, /٢١ عملية/);
@@ -38,7 +38,7 @@ test("Head module history renders final and pending operations when the approval
   assert.match(ar, /Demo branch 1120/);
 
   const en = renderHistory("sales", "en", client);
-  assert.match(en, /Posted to ERP/);
+  assert.match(en, /ASSAB batch recorded/);
   assert.match(en, /Pending review/);
   assert.match(en, /950\.00/);
   assert.match(en, /21 operations/);

@@ -63,12 +63,12 @@ export function HeadDashboard({ navigate, setModal, setDetailId, ops, finalAppro
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-bold text-gray-800">{t("لوحة رئيس الحسابات 👑", "Head Accountant Dashboard 👑")}</h2>
-        <p className="text-gray-400 text-sm mt-0.5">{t(`الإشراف على ${count(accountants.active)} من ${count(accountants.total)} محاسبين · ${count(branchesCount)} فرع · الاعتماد النهائي وترحيل ERP`, `Supervising ${accountants.active} of ${accountants.total} accountants · ${branchesCount} branches · Final approval & ERP posting`)}</p>
+        <p className="text-gray-400 text-sm mt-0.5">{t(`الإشراف على ${count(accountants.active)} من ${count(accountants.total)} محاسبين · ${count(branchesCount)} فرع · الاعتماد النهائي وتسجيل دفعات التصدير في ASSAB`, `Supervising ${accountants.active} of ${accountants.total} accountants · ${branchesCount} branches · Final approval and ASSAB export batch recording`)}</p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <KpiCard label={t("بانتظار اعتمادي", "Awaiting My Approval")} value={count(kpiAwaiting)} sub={t("📱 من المحاسبين · م٣", "📱 From accountants · S3")} icon={<Clock size={18} className="text-amber-600" />} accent="amber" onClick={() => openDashboardResults("approval")} />
         <KpiCard label={t("معتمدة نهائياً", "Final Approved")} value={count(kpiFinalErp)} sub={t("مُغلقة · تنتظر ERP · م٤", "Closed · Awaiting ERP · S4")} icon={<Lock size={18} className="text-emerald-600" />} accent="emerald" onClick={() => openDashboardResults("erp", "export")} />
-        <KpiCard label={t("مُرحَّلة لـ ERP", "Posted to ERP")} value={count(kpiErpPosted)} sub={t("مُعالَجة · م٥", "Processed · S5")} icon={<ChevronsRight size={18} className="text-indigo-600" />} accent="blue" onClick={() => openDashboardResults("erp", "reports")} />
+        <KpiCard label={t("دفعات تصدير مسجلة في ASSAB", "Export batches recorded in ASSAB")} value={count(kpiErpPosted)} sub={t("الاستيراد الخارجي غير مؤكد · م٥", "External import unconfirmed · S5")} icon={<ChevronsRight size={18} className="text-indigo-600" />} accent="blue" onClick={() => openDashboardResults("erp", "reports")} />
         <KpiCard label={t("مرفوضة", "Rejected")} value={count(kpiRejected)} sub={t("خارج المسار", "Off pipeline")} icon={<XCircle size={18} className="text-red-600" />} accent="red" onClick={() => openDashboardResults("rejected")} />
         <KpiCard label={t("معدل الأداء", "Performance Rate")} value={new Intl.NumberFormat(lang === "ar" ? "ar-SA-u-nu-arab" : "en-US", { style: "percent" }).format(performanceRate / 100)} sub={t("هذا الشهر", "This Month")} icon={<TrendingUp size={18} className="text-purple-600" />} accent="purple" onClick={() => openDashboardResults("performance")} />
       </div>
@@ -110,7 +110,7 @@ export function HeadDashboard({ navigate, setModal, setDetailId, ops, finalAppro
           { id: "approval" as const, label: `✅ ${t("الاعتماد النهائي", "Final Approval")}` },
           { id: "rejected" as const, label: `❌ ${t("المرفوضة", "Rejected")}` },
           { id: "performance" as const, label: `👥 ${t("أداء المحاسبين", "Accountants")}` },
-          { id: "erp" as const, label: `🔗 ${t("الترحيل لـ ERP", "ERP Posting")}` },
+          { id: "erp" as const, label: `🔗 ${t("دفعات التصدير في ASSAB", "ASSAB export batches")}` },
         ].map(tb => (
           <button key={tb.id} onClick={() => setTab(tb.id)} className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors -mb-px ${tab === tb.id ? "border-purple-600 text-purple-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}>{tb.label}</button>
         ))}

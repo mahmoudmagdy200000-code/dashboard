@@ -94,11 +94,12 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
   return (
     <div className="space-y-5" dir={dir}>
       <div className="min-w-0"><h2 className="text-xl font-bold text-gray-800 break-words">{t("نظام ERP — التصدير والتقارير", "ERP System — Export & Reports")}</h2>
-        <p className="text-gray-500 text-sm mt-1 leading-relaxed break-words">{t("ترحيل العمليات المعتمدة نهائياً، ومراجعة التقارير المستوردة من ERP للقراءة فقط.", "Post finally approved operations and review imported ERP reports in read-only mode.")}</p></div>
+        <p className="text-gray-500 text-sm mt-1 leading-relaxed break-words">{t("إنشاء دفعات تصدير داخل ASSAB للعمليات المعتمدة نهائياً ومراجعة سجلاتها. الاستيراد إلى ERP خارجي غير مؤكد.", "Create ASSAB export batches for finally approved operations and review their records. Import into an external ERP is unconfirmed.")}</p>
+        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">{t("الموصل التجريبي يسجل دفعات التصدير داخل ASSAB ولا يؤكد استيرادها إلى نظام ERP خارجي.", "The mock connector records export batches in ASSAB. It does not confirm import into an external ERP.")}</p></div>
       <div className="flex flex-wrap gap-x-2 gap-y-1 border-b border-gray-200">
         {[
-          { id: "export" as const, label: `🔗 ${t("التصدير لـ ERP", "Export to ERP")}`, count: toPost.length },
-          { id: "reports" as const, label: `📊 ${t("تقارير ERP المُستوردة", "Imported ERP Reports")}`, count: postedOps.length },
+          { id: "export" as const, label: `🔗 ${t("دفعات التصدير", "Export batches")}`, count: toPost.length },
+          { id: "reports" as const, label: `📊 ${t("سجلات دفعات ASSAB", "ASSAB batch records")}`, count: postedOps.length },
         ].map(tb => (
           <button key={tb.id} onClick={() => setTab(tb.id)}
             className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors -mb-px flex items-center gap-2
@@ -116,7 +117,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                 <span className="text-xl">📊</span>
                 <div>
                   <p className="font-bold text-white text-sm">{t("طبقة التقارير المرجعية — خارج سير العمل التشغيلي", "Reference Reports Layer — Outside Operational Workflow")}</p>
-                  <p className="text-slate-300 text-xs mt-0.5">{t("هذه البيانات استُوردت من نظام ERP بعد معالجتها · المرحلة 6 من دورة الحياة", "This data was imported from ERP after processing · Stage 6 of lifecycle")}</p>
+                  <p className="text-slate-300 text-xs mt-0.5">{t("سجلات دفعات التصدير المسجلة داخل ASSAB بواسطة الموصل التجريبي · لا يوجد تأكيد للاستيراد الخارجي", "ASSAB export batch records saved by the mock connector · external import is not confirmed")}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -126,34 +127,34 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
             </div>
             <div className="bg-slate-50 border-t border-slate-200 px-4 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:flex-wrap items-start gap-x-6 gap-y-2 text-[11px] leading-relaxed text-slate-600">
               <span className="flex items-start gap-1.5 min-w-0"><span className="w-2 h-2 mt-1 rounded-full bg-slate-400 inline-block flex-shrink-0"></span> {t("هذه السجلات لا تمثل عمليات تشغيلية نشطة", "These records don't represent active operational transactions")}</span>
-              <span className="flex items-start gap-1.5 min-w-0"><span className="w-2 h-2 mt-1 rounded-full bg-slate-400 inline-block flex-shrink-0"></span> {t("ASAB يدير العمليات قبل ترحيلها إلى ERP، ثم يعرض بيانات ERP هنا كمرجع.", "ASAB manages operations before ERP posting, then displays ERP data here for reference.")}</span>
+              <span className="flex items-start gap-1.5 min-w-0"><span className="w-2 h-2 mt-1 rounded-full bg-slate-400 inline-block flex-shrink-0"></span> {t("تعرض هذه الصفحة دفعات ASSAB المسجلة محلياً؛ ولا تتلقى إيصال استيراد من ERP خارجي.", "This page shows batches recorded locally in ASSAB; it receives no import receipt from an external ERP.")}</span>
             </div>
           </div>
           {postedOps.length === 0 ? (
             <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-10 text-center">
               <div className="text-4xl mb-3">📭</div>
-              <p className="font-semibold text-gray-700">{t("لا توجد تقارير مستوردة بعد", "No imported reports yet")}</p>
-              <p className="text-gray-400 text-sm mt-1">{t("بعد ترحيل العمليات لـ ERP ومعالجتها، تظهر التقارير هنا", "After posting operations to ERP and processing, reports appear here")}</p>
+              <p className="font-semibold text-gray-700">{t("لا توجد سجلات دفعات تصدير بعد", "No export batch records yet")}</p>
+              <p className="text-gray-400 text-sm mt-1">{t("تظهر هنا الدفعات التي يسجلها الموصل التجريبي داخل ASSAB", "Batches recorded inside ASSAB by the mock connector appear here")}</p>
             </div>
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">
                   <p className="text-3xl font-extrabold font-mono text-slate-800">{postedOps.length}</p>
-                  <p className="text-xs text-slate-500 mt-1">{t("عملية مُعالَجة في ERP", "Operations processed in ERP")}</p>
+                  <p className="text-xs text-slate-500 mt-1">{t("عملية في دفعات ASSAB المسجلة", "Operations in recorded ASSAB batches")}</p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">
                   <p className="text-3xl font-extrabold font-mono text-indigo-700">{(postedOps.reduce((s, o) => s + (o.amount ?? 0), 0) / 1000).toFixed(1)}K</p>
-                  <p className="text-xs text-slate-500 mt-1">{t("ر.س إجمالي المُرحَّل", "SAR total posted")}</p>
+                  <p className="text-xs text-slate-500 mt-1">{t("إجمالي المبالغ في الدفعات المسجلة", "Total amounts in recorded batches")}</p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">
                   <p className="text-3xl font-extrabold font-mono text-slate-800">{new Set(postedOps.map(o => o.erpBatchId)).size}</p>
-                  <p className="text-xs text-slate-500 mt-1">{t("دفعة ترحيل", "Posting batches")}</p>
+                  <p className="text-xs text-slate-500 mt-1">{t("دفعات مسجلة داخل ASSAB", "Batches recorded in ASSAB")}</p>
                 </div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between">
-                  <h3 className="font-bold text-slate-800 text-sm">{t("التقرير المالي الموحد — مُستورد من ERP", "Consolidated Financial Report — Imported from ERP")}</h3>
+                  <h3 className="font-bold text-slate-800 text-sm">{t("سجلات دفعات التصدير الموحدة في ASSAB", "Consolidated ASSAB export batch records")}</h3>
                   <Badge className="bg-slate-100 text-slate-600 border border-slate-200 text-xs">🔒 {t("قراءة فقط", "Read Only")}</Badge>
                 </div>
                 <div className="overflow-x-auto">
@@ -164,7 +165,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                       <th className="px-5 py-3 text-center">{t("المصدر الأصلي", "Origin")}</th>
                       <th className="px-5 py-3 text-center">{t("عدد العمليات", "Count")}</th>
                       <th className="px-5 py-3 text-center">{t("الإجمالي", "Total")}</th>
-                      <th className="px-5 py-3 text-center">{t("دفعة ERP", "ERP Batch")}</th>
+                      <th className="px-5 py-3 text-center">{t("دفعة ASSAB", "ASSAB Batch")}</th>
                       <th className="px-5 py-3 text-center">{t("الحالة", "Status")}</th>
                     </tr>
                   </thead>
@@ -207,7 +208,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                 </div>
               </div>
               <div className="text-xs text-slate-400 text-center py-2">
-                📱 {t("هذه البيانات رُفعت أصلاً من مديري الفروع عبر التطبيق · مرت بمراجعة المحاسبين والاعتماد النهائي · ومُرحَّلة الآن في ERP", "This data was originally uploaded by branch managers via app · went through accountant review and final approval · and is now posted in ERP")}
+                📱 {t("هذه البيانات رُفعت من مديري الفروع وراجعتها المحاسبة واعتمدت نهائياً، ثم سُجلت دفعتها داخل ASSAB. الاستيراد الخارجي غير مؤكد.", "These records were uploaded by branch managers, reviewed by accounting and finally approved, then recorded in an ASSAB batch. External import is unconfirmed.")}
               </div>
             </>
           )}
@@ -250,7 +251,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                 const bstatus = h.status ?? "exported";
                 const isExported = bstatus === "exported" || bstatus === "success" || bstatus === "completed";
                 const isFailed = bstatus === "failed";
-                const statusLabel = h.statusLabelAr ?? (isExported ? t("تم التصدير لـ ERP", "Exported") : isFailed ? t("فشل التصدير", "Failed") : t("جاهز للتصدير", "Ready"));
+                const statusLabel = isExported ? t("دفعة مسجلة في ASSAB", "Batch recorded in ASSAB") : (h.statusLabelAr ?? (isFailed ? t("فشل تسجيل الدفعة", "Batch recording failed") : t("جاهز للتصدير", "Ready")));
                 const statusCls = isExported ? "bg-emerald-100 text-emerald-700" : isFailed ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700";
                 const bby = h.createdByName ?? h.by ?? "";
                 return (
@@ -280,7 +281,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
 
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-0 mb-6">
-            {[{ n: 1, label: `1. ${t("اختيار الفترة", "Select Period")}`, icon: "📅" }, { n: 2, label: `2. ${t("معاينة البيانات", "Preview Data")}`, icon: "👁" }, { n: 3, label: `3. ${t("تأكيد الإرسال", "Confirm Send")}`, icon: "✅" }].map((s, i) => (
+            {[{ n: 1, label: `1. ${t("اختيار الفترة", "Select Period")}`, icon: "📅" }, { n: 2, label: `2. ${t("معاينة البيانات", "Preview Data")}`, icon: "👁" }, { n: 3, label: `3. ${t("تأكيد تسجيل الدفعة", "Confirm batch recording")}`, icon: "✅" }].map((s, i) => (
               <div key={i} className="flex items-center flex-1 w-full sm:w-auto">
                 <button
                   disabled={(s.n === 3 && !postedBatchId) || (s.n === 2 && (toPost.length === 0 || !canProceedPreflight(erpPreflight)) && !postedBatchId)}
@@ -381,13 +382,13 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
               </div>
 
               <div className="bg-blue-50 rounded-xl p-4 grid grid-cols-3 gap-3 text-center border border-blue-100">
-                <div><p className="text-2xl font-bold text-blue-700 font-mono">{toPost.length}</p><p className="text-xs text-blue-600">{t("تنتظر الترحيل", "Awaiting posting")}</p></div>
+                <div><p className="text-2xl font-bold text-blue-700 font-mono">{toPost.length}</p><p className="text-xs text-blue-600">{t("تنتظر تسجيل دفعة ASSAB", "Awaiting ASSAB batch recording")}</p></div>
                 <div><p className="text-2xl font-bold text-blue-700 font-mono">{totalAmt != null ? (totalAmt / 1000).toFixed(1) + "K" : "—"}</p><p className="text-xs text-blue-600">{t("ر.س إجمالي", "SAR total")}</p></div>
                 <div><p className="text-2xl font-bold text-blue-700 font-mono">{new Set(toPost.map(o => o.branch)).size}</p><p className="text-xs text-blue-600">{t("فرع مشارك", "branches")}</p></div>
               </div>
               {finalApproved.length !== toPost.length && (
                 <div className="bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-2.5 text-xs text-indigo-700 font-medium">
-                  ✓ {finalApproved.length - toPost.length} {t("عملية سبق ترحيلها في دفعات سابقة", "operations already posted in previous batches")}
+                  ✓ {finalApproved.length - toPost.length} {t("عملية مدرجة في دفعات ASSAB سابقة", "operations already recorded in previous ASSAB batches")}
                 </div>
               )}
               <Btn
@@ -409,7 +410,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                 </tr></thead>
                 <tbody className="divide-y divide-gray-100">
                   {toPost.length === 0
-                    ? <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 text-sm">{t("لا توجد عمليات معتمدة نهائياً تنتظر الترحيل", "No final-approved operations awaiting posting")}</td></tr>
+                    ? <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400 text-sm">{t("لا توجد عمليات معتمدة نهائياً تنتظر تسجيل دفعة ASSAB", "No finally approved operations are waiting for an ASSAB batch")}</td></tr>
                     : toPost.map(op => (
                       <tr key={op.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 font-mono text-xs text-purple-700 font-bold">{op.id}</td>
@@ -440,7 +441,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                         }
                       }
                     } catch (err) {
-                      const msg = (err as any)?.response?.data?.message || (err as any)?.message || t("فشل الترحيل إلى ERP", "ERP posting failed");
+                      const msg = (err as any)?.response?.data?.message || (err as any)?.message || t("تعذر تسجيل دفعة التصدير داخل ASSAB", "Could not record the export batch in ASSAB");
                       toast.error(msg);
                       // Posting failed — do NOT advance to step 2!
                     } finally {
@@ -448,7 +449,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                     }
                   }}
                   className="flex-1 justify-center">
-                  {isPosting ? t("جارٍ الترحيل...", "Posting...") : `${t("تأكيد وإرسال للـ ERP", "Confirm & Send to ERP")} →`}
+                  {isPosting ? t("جارٍ تسجيل الدفعة...", "Recording batch...") : `${t("تأكيد وتسجيل الدفعة داخل ASSAB", "Confirm & record batch in ASSAB")} →`}
                 </Btn>
               </div>
             </div>
@@ -459,15 +460,15 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                 <ChevronsRight size={36} className="text-indigo-600" />
               </div>
               <div>
-                <h3 className="text-xl font-bold text-gray-800 mb-2">{t("تم الترحيل بنجاح!", "Posted Successfully!")}</h3>
-                <p className="text-gray-500 text-sm">{t("تم إرسال", "Sent")} {toPost.length} {t("عملية بإجمالي", "operations totaling")} {fmtAmt(totalAmt)} {t("ر.س إلى نظام ERP", "SAR to ERP")}</p>
-                <p className="text-gray-400 text-xs mt-1 font-mono">{t("رقم دفعة الترحيل:", "Batch ID:")} {postedBatchId || "—"}</p>
+                <h3 className="text-xl font-bold text-gray-800 mb-2">{t("تم تسجيل دفعة التصدير في ASSAB", "Export batch recorded in ASSAB")}</h3>
+                <p className="text-gray-500 text-sm">{toPost.length} {t("عملية بإجمالي", "operations totaling")} {fmtAmt(totalAmt)} {t("ر.س ضمن دفعة محلية. الاستيراد إلى ERP خارجي غير مؤكد.", "SAR in a local batch. Import into an external ERP is unconfirmed.")}</p>
+                <p className="text-gray-400 text-xs mt-1 font-mono">{t("معرّف دفعة ASSAB:", "ASSAB Batch ID:")} {postedBatchId || "—"}</p>
                 <div className="mt-3 inline-flex items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-2">
                   <Lock size={13} className="text-indigo-600" />
-                  <span className="text-sm text-indigo-700 font-semibold">{t("السجلات مُرحَّلة ومُغلقة نهائياً", "Records posted and permanently closed")}</span>
+                  <span className="text-sm text-indigo-700 font-semibold">{t("تم تسجيل الدفعة محلياً؛ لم يتغير الاعتماد النهائي ولا يوجد تأكيد استيراد خارجي", "Batch recorded locally; final approval is unchanged and external import is unconfirmed")}</span>
                 </div>
               </div>
-              <Btn onClick={() => setStep(0)} className="mx-auto">{t("ترحيل دفعة جديدة", "Post New Batch")}</Btn>
+              <Btn onClick={() => setStep(0)} className="mx-auto">{t("تسجيل دفعة ASSAB جديدة", "Record another ASSAB batch")}</Btn>
             </div>
           )}
         </div>

@@ -321,7 +321,7 @@ export function AccSalesDetail({ navigate, setModal, setDetailId, detailId, ops,
               {isLocked ? (
                 <><Lock size={22} className="text-emerald-600 mx-auto" />
                   <p className="text-emerald-700 font-bold mt-1 text-sm">{t("معتمد نهائياً", "Final Approved")}</p>
-                  <p className="text-emerald-500 text-xs">{t("مُرحَّل لـ ERP · مُغلق", "Posted to ERP · Locked")}</p></>
+                  <p className="text-emerald-500 text-xs">{t("دفعة التصدير مسجلة في ASSAB · مُغلق", "ASSAB export batch recorded · Locked")}</p></>
               ) : op?.status === "approved" ? (
                 <><CheckCircle2 size={28} className="text-blue-500 mx-auto" />
                   <p className="text-blue-700 font-bold mt-1 text-sm">{t("موافق عليه", "Approved")}</p>
@@ -594,10 +594,10 @@ export function AccSalesDetail({ navigate, setModal, setDetailId, detailId, ops,
                   <div className={`rounded-xl p-3 text-center border-2 ${op?.erpPosted ? "border-indigo-300 bg-indigo-50" : "border-dashed border-gray-200 bg-gray-50"}`}>
                     <ChevronsRight size={20} className={`mx-auto mb-1 ${op?.erpPosted ? "text-indigo-600" : "text-gray-300"}`} />
                     <p className={`text-xs font-bold ${op?.erpPosted ? "text-indigo-700" : "text-gray-400"}`}>
-                      {op?.erpPosted ? t("مُرحَّل لـ ERP", "Posted to ERP") : t("لم يُرحَّل بعد", "Not yet posted")}
+                      {op?.erpPosted ? t("دفعة ASSAB مسجلة", "ASSAB batch recorded") : t("لم تُسجل دفعة بعد", "No batch recorded yet")}
                     </p>
                     <p className={`text-[10px] mt-0.5 ${op?.erpPosted ? "text-indigo-500" : "text-gray-300"}`}>
-                      {op?.erpPosted ? (op?.erpBatchId || "ERP-BATCH") : t("في انتظار دفعة الترحيل", "Awaiting ERP batch")}
+                      {op?.erpPosted ? (op?.erpBatchId || "ASSAB-BATCH") : t("بانتظار دفعة تصدير ASSAB", "Awaiting ASSAB export batch")}
                     </p>
                   </div>
                 </div>
@@ -606,7 +606,7 @@ export function AccSalesDetail({ navigate, setModal, setDetailId, detailId, ops,
                     { label: t("مُنشئ السجل", "Created by"), value: op?.submittedBy || t("مدير الفرع", "Branch Manager") },
                     { label: t("راجعه واعتمده", "Reviewed & approved by"), value: op?.approvedBy || t("المحاسب المختص", "Assigned Accountant") },
                     { label: t("الاعتماد النهائي", "Final approval by"), value: op?.finalApprovedBy || t("رئيس الحسابات", "Head Accountant") },
-                    { label: t("الترحيل لـ ERP", "ERP posting"), value: op?.erpPosted ? `✓ ${op.erpBatchId || t("تم الترحيل", "Posted")}` : `⏳ ${t("لم يُرحَّل بعد", "Not yet posted")}` },
+                    { label: t("دفعة التصدير", "Export batch"), value: op?.erpPosted ? `✓ ${op.erpBatchId || t("مسجلة في ASSAB", "Recorded in ASSAB")}` : `⏳ ${t("بانتظار تسجيل الدفعة", "Awaiting batch recording")}` },
                   ].map((row, i) => (
                     <div key={i} className="flex justify-between px-3 py-2.5">
                       <span className="text-gray-400">{row.label}</span>

@@ -84,7 +84,7 @@ test("displayConfig: getPipelineStage and getPipelineLabel handle all lifecycle 
   // ERP posted → stage 4 (erp)
   const erpOp: Op = { ...baseOp, status: "final-approved", erpPosted: true };
   assert.equal(getPipelineStage(erpOp), 4);
-  assert.equal(getPipelineLabel(erpOp), "مُرحَّل لـ ERP");
+  assert.equal(getPipelineLabel(erpOp), "دفعة تصدير مسجلة في ASSAB");
 
   // Rejected → -1
   const rejectedOp: Op = { ...baseOp, status: "rejected", rejectReason: "خطأ" };

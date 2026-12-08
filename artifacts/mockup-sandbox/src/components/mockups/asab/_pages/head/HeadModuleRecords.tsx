@@ -59,7 +59,7 @@ export function HeadModuleRecords({ moduleKey }: { moduleKey: OperationsFilter["
                   <td className="px-5 py-3">{formatDateLong(lang, row.operationDate) || "—"}</td>
                   <td className="px-5 py-3">
                     <span className="rounded-full bg-purple-50 px-2.5 py-1 font-medium text-purple-700">
-                      {row.erpPosted ? t("مُرحّلة لـ ERP", "Posted to ERP") : rowStatus ? t(rowStatus.ar, rowStatus.en) : "—"}
+                      {row.erpPosted ? t("دفعة مسجلة في ASSAB", "ASSAB batch recorded") : rowStatus ? t(rowStatus.ar, rowStatus.en) : "—"}
                     </span>
                   </td>
                   <td className="px-5 py-3 font-mono font-semibold"><bdi>{row.amountHalalas == null ? "—" : `${fmtAmt(row.amountHalalas / 100, lang)} ${t("ر.س", "SAR")}`}</bdi></td>

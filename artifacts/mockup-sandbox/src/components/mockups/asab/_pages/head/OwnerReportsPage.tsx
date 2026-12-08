@@ -104,7 +104,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
     else commentary.push({ icon: "⚠", text: en ? `Net financial position declined ${Math.abs(netPctChange)}% vs prior month — requires attention` : `صافي المركز المالي تراجع ${Math.abs(netPctChange)}% مقارنةً بالشهر السابق — يستوجب المتابعة`, color: "text-amber-700" });
   }
   const topBranch = branchRankings[0];
-  if (topBranch) commentary.push({ icon: "🏆", text: en ? `${topBranch[0]} is the highest-revenue branch in ERP at ${fmtAmt(topBranch[1])} SAR` : `${topBranch[0]} هو الفرع الأعلى إيراداً في ERP بمقدار ${fmtAmt(topBranch[1])} ر.س`, color: "text-indigo-700" });
+  if (topBranch) commentary.push({ icon: "🏆", text: en ? `${topBranch[0]} has the highest revenue in ASSAB-recorded export batches at ${fmtAmt(topBranch[1])} SAR` : `${topBranch[0]} هو الأعلى إيراداً ضمن دفعات التصدير المسجلة في ASSAB بمقدار ${fmtAmt(topBranch[1])} ر.س`, color: "text-indigo-700" });
 
   // ERP batch log — source of truth, null-safe batch totals
   const batchMap: Record<string, { id: string; total: number | null; modules: Set<string> }> = {};
@@ -145,7 +145,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
             ${tab === "owner" ? "border-indigo-600 text-indigo-700 bg-indigo-50/60" : "border-transparent text-gray-400 hover:text-gray-600"}`}>
           <span className="flex flex-col items-start gap-0.5">
             <span>👁 {t("رؤية المالك", "Owner View")}</span>
-            <span className="text-[10px] font-normal text-gray-400">{t("وجهة نهائية · بيانات ERP فقط · قراءة فقط", "Final destination · ERP data only · Read-only")}</span>
+            <span className="text-[10px] font-normal text-gray-400">{t("دفعات التصدير المسجلة في ASSAB · قراءة فقط", "ASSAB export batch records · Read-only")}</span>
           </span>
         </button>
       </div>
@@ -246,7 +246,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
                   </div>
                 </div>
                 <p className="text-indigo-200 text-xs leading-relaxed max-w-lg">
-                  {t("هذه الصفحة وجهة نهائية للمالك وتُعرض بيانات مُعتمدة نهائياً ومُرحَّلة في ERP حصراً. لا تظهر هنا أي بيانات في طور المراجعة أو الاعتماد أو الانتظار.", "This page is the owner's final destination and displays only fully approved, ERP-posted data. No data under review or pending approval is shown here.")}
+                  {t("تعرض الصفحة العمليات المعتمدة نهائياً التي سُجلت دفعاتها داخل ASSAB. الموصل تجريبي ولا يؤكد الاستيراد إلى ERP خارجي.", "This page shows finally approved operations whose batches were recorded in ASSAB. The connector is a mock and does not confirm import into an external ERP.")}
                 </p>
               </div>
               <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 w-full sm:w-auto">
@@ -256,13 +256,13 @@ export function OwnerReportsPage({ ops }: PageProps) {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span className="text-[10px] text-emerald-300 font-semibold">{t("بيانات ERP مُعتمدة", "ERP Verified Data")}</span>
+                  <span className="text-[10px] text-emerald-300 font-semibold">{t("دفعات تصدير ASSAB", "ASSAB Export Batches")}</span>
                 </div>
               </div>
             </div>
             {/* Data provenance strip */}
             <div className="bg-black/20 border-t border-white/10 px-4 sm:px-8 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-indigo-300">
-              <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>{t("المصدر: ERP مُعتمد فقط", "Source: Approved ERP only")}</span>
+              <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>{t("المصدر: دفعات التصدير المسجلة في ASSAB", "Source: export batches recorded in ASSAB")}</span>
               <span>·</span>
               <span>{t("الأرقام غير المُعتمدة نهائياً مُستبعدة", "Unapproved figures excluded")}</span>
               <span>·</span>
@@ -275,8 +275,8 @@ export function OwnerReportsPage({ ops }: PageProps) {
           {postedOps.length === 0 ? (
             <div className="bg-white rounded-2xl border border-gray-100 p-16 text-center shadow-sm">
               <div className="text-5xl mb-5">📊</div>
-              <p className="font-bold text-gray-700 text-lg mb-2">{t("لا توجد بيانات ERP مُعتمدة بعد", "No approved ERP data yet")}</p>
-              <p className="text-gray-400 text-sm mb-1">{t("تظهر هنا البيانات بعد الاعتماد النهائي والترحيل لـ ERP فقط", "Data appears here only after final approval and ERP posting")}</p>
+              <p className="font-bold text-gray-700 text-lg mb-2">{t("لا توجد دفعات تصدير مسجلة في ASSAB بعد", "No export batches recorded in ASSAB yet")}</p>
+              <p className="text-gray-400 text-sm mb-1">{t("تظهر العمليات هنا بعد الاعتماد النهائي وتسجيل دفعة التصدير داخل ASSAB", "Operations appear here after final approval and recording an export batch in ASSAB")}</p>
               <p className="text-gray-300 text-xs">{t("الطبقة الداخلية (التبويب الأول) تُظهر جميع البيانات في مراحل المراجعة", "The internal layer (first tab) shows all data under review")}</p>
             </div>
           ) : (
@@ -313,7 +313,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
 
                 {/* Category bar chart — visual financial breakdown */}
                 <div className="col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">{t("توزيع المبالغ المُعتمدة في ERP حسب الفئة", "ERP-Approved Amounts by Category")}</p>
+                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">{t("مبالغ دفعات التصدير المسجلة في ASSAB حسب الفئة", "ASSAB-recorded export batch amounts by category")}</p>
                   <div className="space-y-3">
                     {ownerCategories.map((c, i) => {
                       const octPct = c.amount != null ? Math.round((c.amount / maxCatAmt) * 100) : 0;
@@ -360,7 +360,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                   <div className="px-6 py-4 border-b border-gray-100">
                     <h3 className="font-bold text-gray-900">{t("مقارنة الفترة السابقة", "Prior Period Comparison")}</h3>
-                    <p className="text-xs text-gray-400 mt-0.5">{t("مبنية على بيانات ERP المُعتمدة في كلا الفترتين · أرقام غير مُعتمدة مُستبعدة", "Built on approved ERP data for both periods · Unapproved figures excluded")}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{t("مبنية على دفعات التصدير المسجلة في ASSAB للفترتين · الأرقام غير المعتمدة مستبعدة", "Built on ASSAB-recorded export batches for both periods · unapproved figures excluded")}</p>
                   </div>
                   <div className="px-6 py-4 grid grid-cols-4 gap-4">
                     {[
@@ -398,8 +398,8 @@ export function OwnerReportsPage({ ops }: PageProps) {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                   <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                     <div>
-                      <h3 className="font-bold text-gray-900">{t("ترتيب الفروع — حسب المبالغ المُعتمدة في ERP", "Branch Rankings — By ERP-Approved Amounts")}</h3>
-                      <p className="text-xs text-gray-400 mt-0.5">{t("بيانات ERP مُعتمدة فقط — فروع بدون ترحيل ERP غير مُدرجة", "Approved ERP data only — branches without ERP posting are excluded")}</p>
+                      <h3 className="font-bold text-gray-900">{t("ترتيب الفروع — حسب مبالغ دفعات ASSAB المسجلة", "Branch Rankings — By amounts in ASSAB-recorded batches")}</h3>
+                      <p className="text-xs text-gray-400 mt-0.5">{t("تُستبعد الفروع بلا دفعات مسجلة في ASSAB · الاستيراد الخارجي غير مؤكد", "Branches without ASSAB-recorded batches are excluded · external import is unconfirmed")}</p>
                     </div>
                     <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-full">
                       {branchRankings.length} {t("فرع نشط", "active branches")}
@@ -448,7 +448,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                   <div className="px-6 py-4 border-b border-gray-100">
                     <h3 className="font-bold text-gray-900">{t("الملاحظات التنفيذية", "Executive Commentary")}</h3>
-                    <p className="text-xs text-gray-400 mt-0.5">{t("مُشتقَّة تلقائياً من بيانات ERP المُعتمدة فقط · لا توجد بيانات تقديرية", "Auto-derived from approved ERP data only · No estimated figures")}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{t("مُشتقَّة تلقائياً من دفعات ASSAB المسجلة · لا توجد بيانات تقديرية", "Auto-derived from ASSAB-recorded batches · no estimated figures")}</p>
                   </div>
                   <div className="px-6 py-4 space-y-2.5">
                     {commentary.map((c, i) => (
@@ -466,7 +466,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                   <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                     <div>
-                      <h3 className="font-bold text-gray-900">{t("سجل دفعات ERP", "ERP Batch Log")}</h3>
+                      <h3 className="font-bold text-gray-900">{t("سجل دفعات التصدير في ASSAB", "ASSAB Export Batch Log")}</h3>
                       <p className="text-xs text-gray-400 mt-0.5">{t("مصدر البيانات المُعتمدة في هذا التقرير — كل دفعة قيد محاسبي مُغلق", "Source of approved data in this report — each batch is a closed accounting entry")}</p>
                     </div>
                     <Badge className="bg-indigo-50 text-indigo-600 border border-indigo-100 text-xs">🔒 {t("مُغلق", "Closed")}</Badge>
@@ -494,7 +494,7 @@ export function OwnerReportsPage({ ops }: PageProps) {
 
               {/* Provenance footer */}
               <div className="flex items-center justify-center gap-4 py-3 text-[11px] text-gray-300 border-t border-gray-100">
-                <span>{t("جميع الأرقام من ERP المُعتمد حصراً", "All figures from approved ERP only")}</span>
+                <span>{t("جميع الأرقام من دفعات التصدير المسجلة في ASSAB · لا يوجد تأكيد استيراد خارجي", "All figures come from ASSAB-recorded export batches · external import is unconfirmed")}</span>
                 <span>·</span>
                 <span>{t("الأرقام الأولية أو غير المُجمَّعة غير مُدرجة", "Preliminary or unaggregated figures excluded")}</span>
                 <span>·</span>
