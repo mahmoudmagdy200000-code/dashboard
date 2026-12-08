@@ -530,10 +530,9 @@ test("UI-NAV-01 [Client Navigation 17]: Real DOM click on sidebar item 'الاش
 
 test("UI-NAV-01 [CSS Verification 17b]: _group.css file exists with theme styling and Vite bundles it safely", async () => {
   const fs = await import("node:fs");
-  const path = await import("node:path");
-  const cssPath = path.resolve(process.cwd(), "artifacts/mockup-sandbox/src/components/mockups/asab/_group.css");
-  assert.ok(fs.existsSync(cssPath), "_group.css file must exist in mockups directory");
-  const cssContent = fs.readFileSync(cssPath, "utf-8");
+  const cssUrl = new URL("./_group.css", import.meta.url);
+  assert.ok(fs.existsSync(cssUrl), "_group.css file must exist in mockups directory");
+  const cssContent = fs.readFileSync(cssUrl, "utf-8");
   assert.ok(cssContent.includes("--asab-primary"), "Must define CSS theme variable --asab-primary");
   assert.ok(cssContent.includes("fonts.googleapis.com"), "Must include Google Fonts import for typography");
 });

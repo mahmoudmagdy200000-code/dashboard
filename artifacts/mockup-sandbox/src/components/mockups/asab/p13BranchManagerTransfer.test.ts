@@ -1,12 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import path from "node:path";
 import { parseUsersResponse } from "../../../api/responseContracts.ts";
 
-const ASAB_DIR = path.resolve(
-  "artifacts/mockup-sandbox/src/components/mockups/asab",
-);
+const ASAB_DIR = new URL("./", import.meta.url);
 
 test("P13 CA-26: parseUsersResponse preserves userId and extracts nested role.key", () => {
   const users = parseUsersResponse({
@@ -39,7 +36,7 @@ test("P13 CA-26: parseUsersResponse preserves userId and extracts nested role.ke
 });
 
 test("P13 CA-11/CA-26: CompanyDashboard transfer-manager modal filters active branch managers and binds userId", () => {
-  const dash = fs.readFileSync(path.join(ASAB_DIR, "CompanyDashboard.tsx"), "utf8");
+  const dash = fs.readFileSync(new URL("CompanyDashboard.tsx", ASAB_DIR), "utf8");
   assert.match(
     dash,
     /\.filter\(m=>m\.status==="active"&&\(m\.roleKey\?\?m\.role\?\.key\)==="branch"\)/,
@@ -54,7 +51,7 @@ test("P13 CA-11/CA-26: CompanyDashboard transfer-manager modal filters active br
 
 test("P13 A2-SUB-019: AdminBranchRequests handles loading, error retry, and approve/reject actions", () => {
   const page = fs.readFileSync(
-    path.join(ASAB_DIR, "_pages/admin/AdminBranchRequests.tsx"),
+    new URL("_pages/admin/AdminBranchRequests.tsx", ASAB_DIR),
     "utf8",
   );
   assert.ok(page.includes("isLoading"), "AdminBranchRequests must handle loading state");

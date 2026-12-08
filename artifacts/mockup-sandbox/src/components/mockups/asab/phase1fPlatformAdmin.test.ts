@@ -7,12 +7,12 @@ const norm = (s: string) => s.replace(/\r\n/g, "\n");
 
 test("Phase 1F ADM-F04: AddUserModal updates admin users only on server success", () => {
   const code = norm(readFileSync(new URL("./ASABPrototype.tsx", import.meta.url), "utf8"));
-  assert.ok(
-    code.includes("createAdminUserMut.mutate(body, {") &&
-    code.includes("setAdminUsers(prev => [...prev, created ? { ...u, ...created } : u]);") &&
-    code.includes("setModal(null);"),
-    "createAdminUserMut must update state and close modal only on success callback"
+  const successCallback = code.match(
+    /createAdminUserMut\.mutate\(body,\s*\{\s*onSuccess:\s*\(created: any\)\s*=>\s*\{([\s\S]*?)\s*\},\s*\}\);/
   );
+  assert.ok(successCallback, "createAdminUserMut state changes must be attached to its onSuccess callback");
+  assert.match(successCallback[1], /setAdminUsers\(prev\s*=>\s*\[\.\.\.prev,\s*created\s*\?/);
+  assert.match(successCallback[1], /setModal\(null\);/);
 });
 
 test("Phase 1F ADM-F05: Edit permissions button in user row navigates to admin-permissions", () => {
@@ -210,12 +210,18 @@ test("Phase 1F ADM-F24: Reports preview does not fabricate financial amounts whe
   );
 });
 
-test("Phase 1F ADM-F27: Activity log date filter compares normalized Date objects", () => {
+test("Phase 1F ADM-F27: Activity log date filter sends dateFrom/dateTo to list and export", () => {
   const code = norm(readFileSync(new URL("./_pages/admin/AdminAudit.tsx", import.meta.url), "utf8"));
-  assert.ok(
-    code.includes("d.toDateString() === now.toDateString()"),
-    "Activity log filter must compare real Date string against today/yesterday"
-  );
+  const api = norm(readFileSync(new URL("../../../api/queries/platform/admin.ts", import.meta.url), "utf8"));
+  const apiFilterTypes = norm(readFileSync(new URL("../../../api/queries/keys.ts", import.meta.url), "utf8"));
+  assert.match(code, /return \{ dateFrom: s, dateTo: s \}/, "today and yesterday ranges use the API dateFrom/dateTo contract");
+  assert.match(code, /const dateRange = computeDateRange\(dateFilter\)/);
+  assert.match(code, /const serverFilter = \{[\s\S]*?\.\.\.dateRange/);
+  assert.match(code, /useAdminAuditLogs\(serverFilter\)/, "the audit list uses the server-side date filter");
+  assert.match(code, /exportAuditMut\.mutate\(\{[\s\S]*?\.\.\.dateRange[\s\S]*?\}\)\}/, "the export reuses the same date range");
+  assert.match(apiFilterTypes, /export interface AdminAuditLogsFilter \{[\s\S]*?dateFrom\?: string;[\s\S]*?dateTo\?: string;/);
+  assert.match(api, /"\/admin\/audit-logs",\s*\{ params: filter \}/, "the list hook passes the filters to the Backend endpoint");
+  assert.match(api, /useExportAdminAuditLogs\(\)[\s\S]*?dateFrom\?: string;[\s\S]*?dateTo\?: string;[\s\S]*?"\/admin\/audit-logs\/export"[\s\S]*?\{ \.\.\.filter, format: fmt \}/, "the export hook preserves both date filters");
 });
 
 test("Phase 1F ADM-F29 & ADM-F30: ERP export requires confirmation and indicates file export", () => {

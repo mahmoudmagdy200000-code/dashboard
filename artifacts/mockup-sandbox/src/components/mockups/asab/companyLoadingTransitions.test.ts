@@ -283,7 +283,7 @@ test("W1-B-HOOKS: Component Lifecycle state transitions maintain constant hook o
 
   const hookSequence = analysisUsers.hookCalls.map(h => h.name);
   assert.ok(hookSequence.includes("useCLang"), "Must initialize language hook");
-  assert.ok(hookSequence.includes("useCompanyUsers"), "Must initialize company users query");
+  assert.ok(hookSequence.includes("useCompanyUsersPage"), "Must initialize paginated company users query");
   assert.ok(hookSequence.includes("useCompanyInvitations"), "Must initialize company invitations query");
   assert.ok(hookSequence.includes("useState"), "Must initialize controlled state hooks");
 
@@ -403,7 +403,7 @@ test("W1-B-HOOKS: Persistent Component Lifecycle of CAUsers across (Loading -> E
 
   const createCAUsers = (useStateImpl: any, queryState: any) => {
     return new Function(
-      "React", "useState", "useCLang", "useCompanyUsers", "useCompanyInvitations",
+      "React", "useState", "useCLang", "useCompanyUsersPage", "useCompanyInvitations",
       "useCreateCompanyInvitation", "useResendCompanyInvitation", "useRevokeCompanyInvitation",
       "useToggleCompanyUserStatus", "useUpdateCompanyUser", "useLookup", "getErrorMessage",
       "ROLE_AR", "Btn", "Badge",
@@ -414,7 +414,7 @@ test("W1-B-HOOKS: Persistent Component Lifecycle of CAUsers across (Loading -> E
       React,
       useStateImpl,
       () => ({ t: (ar: string, en?: string) => ar, dir: "rtl", lang: "ar" }),
-      () => ({ ...queryState.users, refetch: () => {} }),
+      () => ({ ...queryState.usersPage, refetch: () => {} }),
       () => ({ ...queryState.invites, refetch: () => {} }),
       () => ({ mutate: () => {}, isPending: false }),
       () => ({ mutate: () => {}, isPending: false }),
@@ -436,7 +436,7 @@ test("W1-B-HOOKS: Persistent Component Lifecycle of CAUsers across (Loading -> E
 
   // 1. Initial Mount in Loading State
   const r1 = mounted.render({
-    users: { data: [], isLoading: true, isError: false, error: null },
+    usersPage: { data: { items: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }, isLoading: true, isError: false, error: null },
     invites: { data: [], isLoading: false, isError: false, error: null },
   });
   assert.match(r1.html, /جارٍ تحميل المستخدمين والدعوات/, "Render 1: Loading state rendered");
@@ -445,7 +445,7 @@ test("W1-B-HOOKS: Persistent Component Lifecycle of CAUsers across (Loading -> E
 
   // 2. Reconciliation Re-render in Error State on the SAME mounted instance
   const r2 = mounted.render({
-    users: { data: [], isLoading: false, isError: true, error: new Error("Unauthorized tenant access") },
+    usersPage: { data: { items: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }, isLoading: false, isError: true, error: new Error("Unauthorized tenant access") },
     invites: { data: [], isLoading: false, isError: false, error: null },
   });
   assert.match(r2.html, /فشل تحميل قائمة المستخدمين/, "Render 2: Error alert rendered");
@@ -454,7 +454,7 @@ test("W1-B-HOOKS: Persistent Component Lifecycle of CAUsers across (Loading -> E
 
   // 3. Reconciliation Re-render in Retry State on the SAME mounted instance
   const r3 = mounted.render({
-    users: { data: [], isLoading: true, isError: false, error: null },
+    usersPage: { data: { items: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }, isLoading: true, isError: false, error: null },
     invites: { data: [], isLoading: false, isError: false, error: null },
   });
   assert.match(r3.html, /جارٍ تحميل المستخدمين والدعوات/, "Render 3: Retry loading rendered");
@@ -462,10 +462,10 @@ test("W1-B-HOOKS: Persistent Component Lifecycle of CAUsers across (Loading -> E
 
   // 4. Reconciliation Re-render in Loaded State on the SAME mounted instance
   const r4 = mounted.render({
-    users: {
-      data: [
+    usersPage: {
+      data: { items: [
         { id: "u-01", name: "خالد المحاسب", roleKey: "accountant", roleLabel: "محاسب", branchName: "فرع العليا", email: "khaled@assab.com", status: "active", lastActiveAt: "2026-10-27" },
-      ],
+      ], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } },
       isLoading: false,
       isError: false,
       error: null,
@@ -487,8 +487,8 @@ test("W1-B-HOOKS: Persistent Component Lifecycle of CAUsers across (Loading -> E
   // 5. 10 Consecutive Reconciliation Re-renders across alternating states on the SAME mounted instance
   for (let i = 0; i < 10; i++) {
     const queryState = i % 2 === 0
-      ? { users: { data: [], isLoading: true, isError: false, error: null }, invites: { data: [] } }
-      : { users: { data: [{ id: `u-${i}`, name: `User ${i}`, roleKey: "accountant", status: "active" }], isLoading: false, isError: false, error: null }, invites: { data: [] } };
+      ? { usersPage: { data: { items: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }, isLoading: true, isError: false, error: null }, invites: { data: [] } }
+      : { usersPage: { data: { items: [{ id: `u-${i}`, name: `User ${i}`, roleKey: "accountant", status: "active" }], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } }, isLoading: false, isError: false, error: null }, invites: { data: [] } };
     const rLoop = mounted.render(queryState);
     assert.ok(rLoop.html.length > 50, `Render ${i + 5}: Output must be valid`);
     assert.equal(mounted.getHookCount(), initialHookCount, `Render ${i + 5}: Hook count invariant maintained`);
