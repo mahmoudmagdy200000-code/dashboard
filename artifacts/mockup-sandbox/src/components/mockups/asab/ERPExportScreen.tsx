@@ -12,7 +12,7 @@ const exportBatches = [
 
 const statusMap: Record<string, { label: string; cls: string }> = {
   ready: { label: "جاهز للتصدير", cls: "bg-emerald-50 text-emerald-700" },
-  exported: { label: "تم التصدير لـ ERP", cls: "bg-blue-50 text-blue-700" },
+  exported: { label: "دفعة مسجلة في ASSAB · الاستيراد الخارجي غير مؤكد", cls: "bg-blue-50 text-blue-700" },
   failed: { label: "فشل التصدير", cls: "bg-red-50 text-red-700" },
 };
 
@@ -23,28 +23,28 @@ export function ERPExportScreen() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-gray-800 font-bold text-xl">تصدير العمليات إلى ERP</h2>
-            <p className="text-gray-400 text-sm mt-0.5">نقل البيانات المعتمدة نهائياً إلى نظام ERP</p>
+            <h2 className="text-gray-800 font-bold text-xl">دفعات التصدير المسجلة داخل ASSAB</h2>
+            <p className="text-gray-400 text-sm mt-0.5">سجل الموصل التجريبي دفعات محلية للعمليات المعتمدة نهائياً؛ لا يؤكد الاستيراد إلى ERP خارجي.</p>
           </div>
           <div className="flex items-center gap-2">
             <button className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">
               <RefreshCw size={15} /> تحديث
             </button>
             <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 text-white text-sm hover:bg-purple-700 font-semibold">
-              <ChevronsRight size={15} /> تصدير جماعي للكل الجاهز
+              <ChevronsRight size={15} /> تسجيل دفعات الكل الجاهز في ASSAB
             </button>
           </div>
         </div>
 
-        {/* ERP Connection Status */}
+        {/* Mock connector records local batches only. */}
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center gap-4">
           <CheckCircle2 size={20} className="text-emerald-600 flex-shrink-0" />
           <div className="flex-1">
-            <p className="text-sm font-semibold text-emerald-700">نظام ERP متصل ونشط</p>
-            <p className="text-xs text-emerald-600">آخر تصدير ناجح: 14 أكتوبر 2025 الساعة 09:38 صباحاً — 26 عملية</p>
+            <p className="text-sm font-semibold text-emerald-700">الموصل التجريبي يسجل الدفعات داخل ASSAB فقط</p>
+            <p className="text-xs text-emerald-600">آخر دفعة سُجلت محلياً: 14 أكتوبر 2025 الساعة 09:38 صباحاً — 26 عملية · الاستيراد الخارجي غير مؤكد</p>
           </div>
           <div className="text-right">
-            <div className="text-sm font-bold text-emerald-700">جاهز للتصدير</div>
+            <div className="text-sm font-bold text-emerald-700">جاهز لتسجيل دفعة ASSAB</div>
             <div className="text-xs text-emerald-600">77 عملية معتمدة</div>
           </div>
         </div>
@@ -53,9 +53,9 @@ export function ERPExportScreen() {
         <div className="grid grid-cols-4 gap-4">
           {[
             { label: "جاهزة للتصدير", value: "77", sub: "عملية معتمدة", color: "text-emerald-600", bg: "bg-emerald-50", icon: <CheckCircle2 size={20} className="text-emerald-600" /> },
-            { label: "تم تصديرها اليوم", value: "26", sub: "عملية مُرحَّلة", color: "text-blue-600", bg: "bg-blue-50", icon: <ChevronsRight size={20} className="text-blue-600" /> },
+            { label: "دفعات سُجلت اليوم في ASSAB", value: "26", sub: "عملية ضمن دفعات محلية", color: "text-blue-600", bg: "bg-blue-50", icon: <ChevronsRight size={20} className="text-blue-600" /> },
             { label: "في انتظار الاعتماد", value: "48", sub: "عند رئيس الحسابات", color: "text-amber-600", bg: "bg-amber-50", icon: <Clock size={20} className="text-amber-600" /> },
-            { label: "فشلت الإرسال", value: "0", sub: "لا توجد أخطاء", color: "text-gray-400", bg: "bg-gray-50", icon: <AlertTriangle size={20} className="text-gray-400" /> },
+            { label: "تعذر تسجيلها", value: "0", sub: "لا توجد أخطاء تسجيل", color: "text-gray-400", bg: "bg-gray-50", icon: <AlertTriangle size={20} className="text-gray-400" /> },
           ].map((s, i) => (
             <div key={i} className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex items-start gap-3">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${s.bg}`}>
@@ -82,7 +82,7 @@ export function ERPExportScreen() {
             <select className="text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-600 bg-gray-50">
               <option>كل الحالات</option>
               <option>جاهز للتصدير</option>
-              <option>تم التصدير</option>
+              <option>دفعة مسجلة في ASSAB</option>
             </select>
             <select className="text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-600 bg-gray-50">
               <option>اليوم</option>
@@ -153,7 +153,7 @@ export function ERPExportScreen() {
                         </button>
                       ) : (
                         <span className="text-xs text-gray-400 flex items-center gap-1">
-                          <CheckCircle2 size={12} /> مُرحَّل
+                          <CheckCircle2 size={12} /> دفعة ASSAB مسجلة
                         </span>
                       )}
                     </td>

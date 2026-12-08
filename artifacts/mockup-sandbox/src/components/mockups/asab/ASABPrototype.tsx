@@ -741,8 +741,8 @@ const MODULE_AGG_CFG: Record<ModuleAggState, ModuleAggCfg> = {
   incomplete: { label: "غير مكتمل", sublabel: "توجد بيانات معلقة في المراجعة", step: 1, cls: "bg-red-50 text-red-700 border-red-200", dot: "bg-red-500", headerCls: "text-red-700" },
   ready_consolidation: { label: "جاهز للتجميع", sublabel: "كل البيانات راجعة — ابدأ التجميع", step: 2, cls: "bg-amber-50 text-amber-700 border-amber-200", dot: "bg-amber-500", headerCls: "text-amber-700" },
   consolidated: { label: "مُجمَّع", sublabel: "قيد محاسبي مُغلق — جاهز للدفعة", step: 3, cls: "bg-sky-50 text-sky-700 border-sky-200", dot: "bg-sky-500", headerCls: "text-sky-700" },
-  ready_erp: { label: "جاهز لـ ERP", sublabel: "دفعة جاهزة للإرسال", step: 4, cls: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500", headerCls: "text-emerald-700" },
-  exported: { label: "مُصدَّر", sublabel: "مُرحَّل في ERP — انتظار التأكيد", step: 5, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", dot: "bg-indigo-500", headerCls: "text-indigo-700" },
+  ready_erp: { label: "جاهز لدفعة ASSAB", sublabel: "جاهز للتسجيل المحلي", step: 4, cls: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500", headerCls: "text-emerald-700" },
+  exported: { label: "دفعة مسجلة", sublabel: "مسجلة في ASSAB — الاستيراد الخارجي غير مؤكد", step: 5, cls: "bg-indigo-50 text-indigo-700 border-indigo-200", dot: "bg-indigo-500", headerCls: "text-indigo-700" },
   erp_imported: { label: "مُستورَد في ERP ★", sublabel: "ERP أكّد الاستلام — مرحلة مستقبلية", step: 6, cls: "bg-purple-50 text-purple-700 border-purple-200", dot: "bg-purple-500", headerCls: "text-purple-700" },
 };
 
@@ -774,12 +774,12 @@ function LockBanner({ op }: { op?: Op }) {
           </div>
           <div>
             <p className="text-white font-extrabold text-sm leading-tight">
-              {isErpPosted ? "سجل مُغلق ومُرحَّل لـ ERP" : "سجل مُغلق — معتمد نهائياً"}
+              {isErpPosted ? "سجل مُغلق ودفعة التصدير مسجلة في ASSAB" : "سجل مُغلق — معتمد نهائياً"}
             </p>
             <p className="text-white/70 text-xs mt-0.5">
               {isErpPosted
                 ? `دفعة الترحيل: ${op?.erpBatchId || "—"} · ${op?.erpPostedAt || "—"}`
-                : "معتمد نهائياً · في انتظار الترحيل لـ ERP"
+                : "معتمد نهائياً · في انتظار تسجيل دفعة ASSAB"
               }
             </p>
           </div>
@@ -787,7 +787,7 @@ function LockBanner({ op }: { op?: Op }) {
         <div className="flex items-center gap-2">
           <Badge className={`text-xs font-bold border ${isErpPosted ? "bg-white/20 text-white border-white/30" : "bg-white/20 text-white border-white/30"}`}>
             <CheckCircle2 size={10} />
-            {isErpPosted ? "مُرحَّل لـ ERP" : "معتمد نهائياً"}
+            {isErpPosted ? "دفعة ASSAB مسجلة" : "معتمد نهائياً"}
           </Badge>
         </div>
       </div>
@@ -868,7 +868,7 @@ function buildAuditTrail(op: Op): AuditEvent[] {
   if (op.erpPosted) {
     trail.push({
       icon: "🔗", cls: "bg-indigo-50 text-indigo-600",
-      action: `رُحِّل إلى نظام ERP — دفعة: ${op.erpBatchId || "—"}`,
+      action: `سُجلت دفعة التصدير داخل ASSAB — ${op.erpBatchId || "—"} · الاستيراد الخارجي غير مؤكد`,
       by: "النظام التلقائي / رئيس الحسابات",
       time: op.erpPostedAt || "17:00 م",
       isTerminal: true

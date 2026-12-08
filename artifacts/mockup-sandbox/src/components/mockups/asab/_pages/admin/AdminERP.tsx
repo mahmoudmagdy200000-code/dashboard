@@ -36,7 +36,7 @@ export function AdminERP({ }: PageProps) {
 
   const statusMeta = (s: string) => {
     const exported = s === "exported" || s === "success" || s === "completed";
-    if (exported) return { cls: "bg-emerald-100 text-emerald-700", label: t("تم التصدير لـ ERP", "Exported"), mark: "✓" };
+    if (exported) return { cls: "bg-emerald-100 text-emerald-700", label: t("دفعة مسجلة في ASSAB · الاستيراد الخارجي غير مؤكد", "Batch recorded in ASSAB · external import unconfirmed"), mark: "✓" };
     if (s === "failed") return { cls: "bg-red-100 text-red-700", label: t("فشل التصدير", "Failed"), mark: "✕" };
     return { cls: "bg-amber-100 text-amber-700", label: t("جاهز للتصدير", "Ready"), mark: "●" };
   };
@@ -45,8 +45,8 @@ export function AdminERP({ }: PageProps) {
     <div className="space-y-5" dir={dir}>
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-gray-800">{t("التصدير لـ ERP — كل الشركات", "ERP Export — All Companies")}</h2>
-          <p className="text-gray-400 text-sm mt-0.5">{t("متابعة دفعات التصدير عبر جميع الشركات", "Cross-company export batches")}</p>
+          <h2 className="text-xl font-bold text-gray-800">{t("دفعات التصدير — كل الشركات", "Export batches — All Companies")}</h2>
+          <p className="text-gray-400 text-sm mt-0.5">{t("إنشاء ملفات التصدير وتسجيل الدفعات داخل ASSAB؛ الاستيراد إلى ERP خارجي غير مؤكد.", "Generate export files and record batches in ASSAB; import into an external ERP is unconfirmed.")}</p>
         </div>
         <button onClick={() => {
           if (window.confirm(t("تأكيد إنشاء وتصدير ملفات دفعات ERP لجميع الشركات الجاهزة؟ وفق قاعدة INTG-01 يتم تصدير ملفات دون مزامنة مباشرة خارجية في هذه المرحلة.", "Confirm generating ERP export batch files for all ready companies? Per INTG-01, this generates export files without live external sync."))) {
@@ -62,15 +62,15 @@ export function AdminERP({ }: PageProps) {
       <div className={`rounded-xl border p-4 flex items-center gap-3 ${conn?.ok ? "bg-emerald-50 border-emerald-200" : "bg-red-50 border-red-200"}`}>
         <span className={`w-2.5 h-2.5 rounded-full ${conn?.ok ? "bg-emerald-500 animate-pulse" : "bg-red-500"}`} />
         <div className="flex-1">
-          <p className={`text-sm font-bold ${conn?.ok ? "text-emerald-800" : "text-red-800"}`}>{conn?.label ?? (conn?.ok ? t("متصل ونشط", "Connected") : t("غير متصل", "Disconnected"))}</p>
-          {conn?.lastExportAt && <p className="text-[11px] text-gray-500">{t("آخر تصدير", "Last export")}: {new Date(conn.lastExportAt).toLocaleString("ar-SA")} · {conn.lastExportCount ?? 0} {t("دفعة", "batches")}</p>}
+          <p className={`text-sm font-bold ${conn?.ok ? "text-emerald-800" : "text-red-800"}`}>{conn?.ok ? t("الموصل التجريبي متاح للتسجيل المحلي", "Mock connector available for local recording") : t("الموصل التجريبي غير متاح", "Mock connector unavailable")}</p>
+          {conn?.lastExportAt && <p className="text-[11px] text-gray-500">{t("آخر دفعة مسجلة محلياً", "Last locally recorded batch")}: {new Date(conn.lastExportAt).toLocaleString("ar-SA")} · {conn.lastExportCount ?? 0} {t("دفعة", "batches")}</p>}
         </div>
       </div>
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiCard label={t("جاهزة للتصدير", "Ready")} value={String(kpis?.ready ?? 0)} sub={t("بانتظار الترحيل", "awaiting export")} icon={<Clock size={18} className="text-amber-600" />} accent="amber" />
-        <KpiCard label={t("صُدِّرت اليوم", "Exported Today")} value={String(kpis?.exportedToday ?? 0)} sub={t("اليوم", "today")} icon={<CheckCircle2 size={18} className="text-emerald-600" />} accent="emerald" />
+        <KpiCard label={t("دفعات مسجلة اليوم في ASSAB", "Batches recorded in ASSAB today")} value={String(kpis?.exportedToday ?? 0)} sub={t("اليوم", "today")} icon={<CheckCircle2 size={18} className="text-emerald-600" />} accent="emerald" />
         <KpiCard label={t("بانتظار رئيس الحسابات", "Awaiting Head")} value={String(kpis?.awaitingHead ?? 0)} sub={t("لم تُعتمد نهائياً", "not final-approved")} icon={<Lock size={18} className="text-blue-600" />} accent="blue" />
         <KpiCard label={t("فشل التصدير", "Failed")} value={String(kpis?.failed ?? 0)} sub={t("يحتاج إعادة", "needs retry")} icon={<AlertTriangle size={18} className="text-red-600" />} accent="red" />
       </div>
@@ -83,7 +83,7 @@ export function AdminERP({ }: PageProps) {
             <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)} className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2">
               <option value="all">{t("الكل", "All")}</option>
               <option value="ready">{t("جاهز للتصدير", "Ready")}</option>
-              <option value="exported">{t("تم التصدير", "Exported")}</option>
+              <option value="exported">{t("دفعة مسجلة في ASSAB", "Batch recorded in ASSAB")}</option>
               <option value="failed">{t("فشل", "Failed")}</option>
             </select>
           </div>

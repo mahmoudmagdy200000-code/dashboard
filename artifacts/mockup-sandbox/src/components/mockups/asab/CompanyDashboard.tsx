@@ -559,7 +559,7 @@ const EN_PIPELINE_CD:Record<string,{label:string;labelShort:string}> = {
   review:  { label:"Under Review",           labelShort:"Review"   },
   approved:{ label:"Accountant Approved",    labelShort:"Approved" },
   final:   { label:"Final Approved",         labelShort:"Final"    },
-  erp:     { label:"Posted to ERP",          labelShort:"ERP"      },
+  erp:     { label:"ASSAB Batch Recorded",    labelShort:"Batch"    },
   reports: { label:"ERP Reports (Read)",     labelShort:"Reports"  },
 };
 
@@ -572,7 +572,7 @@ const C_PIPELINE_STAGES = [
   { id:"review",   icon:"🔍", label:"قيد المراجعة",       labelShort:"المراجعة",  bg:"bg-amber-100",   text:"text-amber-700",   border:"border-amber-300",   fill:"bg-amber-500"   },
   { id:"approved", icon:"✓",  label:"موافق عليه",         labelShort:"الموافقة",  bg:"bg-sky-100",     text:"text-sky-700",     border:"border-sky-300",     fill:"bg-sky-500"     },
   { id:"final",    icon:"🔒", label:"معتمد نهائياً",      labelShort:"الاعتماد",  bg:"bg-emerald-100", text:"text-emerald-700", border:"border-emerald-300", fill:"bg-emerald-500" },
-  { id:"erp",      icon:"🔗", label:"مُرحَّل لـ ERP",     labelShort:"ERP",       bg:"bg-indigo-100",  text:"text-indigo-700",  border:"border-indigo-300",  fill:"bg-indigo-500"  },
+  { id:"erp",      icon:"🔗", label:"دفعة تصدير مسجلة في ASSAB", labelShort:"دفعة", bg:"bg-indigo-100", text:"text-indigo-700", border:"border-indigo-300", fill:"bg-indigo-500" },
   { id:"reports",  icon:"📊", label:"تقارير ERP (قراءة)", labelShort:"التقارير",  bg:"bg-slate-100",   text:"text-slate-700",   border:"border-slate-300",   fill:"bg-slate-500"   },
 ] as const;
 
@@ -5234,7 +5234,7 @@ function HeadApproved({ ops }:{ ops:COp[] }) {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-gray-800">{t("المعتمدة نهائياً 🔒","Final Approved 🔒")}</h2>
-          <p className="text-gray-400 text-sm mt-0.5">{finalApproved.length} {t("عملية معتمدة نهائياً — م4 في مسار الاعتماد · بانتظار الترحيل لـ ERP","final-approved operations — S4 in pipeline · awaiting ERP posting")}</p>
+          <p className="text-gray-400 text-sm mt-0.5">{finalApproved.length} {t("عملية معتمدة نهائياً — م4 في مسار الاعتماد · بانتظار تسجيل دفعة ASSAB","final-approved operations — S4 in pipeline · awaiting ASSAB batch recording")}</p>
         </div>
         {totalAmt != null && totalAmt>0 && <span className="text-sm font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">{fmt(totalAmt)} {t("ر.س إجمالاً","SAR total")}</span>}
       </div>

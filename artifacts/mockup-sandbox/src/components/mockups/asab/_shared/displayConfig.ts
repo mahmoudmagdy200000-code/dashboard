@@ -14,8 +14,8 @@ export const EN_PIPELINE: Record<string, { label: string; labelShort: string }> 
   review: { label: "Under Review", labelShort: "Review" },
   approved: { label: "Approved", labelShort: "Approval" },
   final: { label: "Final Approved", labelShort: "Final" },
-  erp: { label: "Posted to ERP", labelShort: "ERP" },
-  reports: { label: "ERP Reports (Read)", labelShort: "Reports" },
+  erp: { label: "ASSAB Export Batch Recorded", labelShort: "Batch" },
+  reports: { label: "ASSAB Batch Records", labelShort: "Batch records" },
 };
 
 export const EN_ORIGIN: Record<string, string> = {
@@ -46,8 +46,8 @@ export const PIPELINE_STAGES = [
   { id: "review" as PipelineStageId, icon: "🔍", label: "قيد المراجعة", labelShort: "المراجعة", color: "amber", bg: "bg-amber-100", text: "text-amber-700", border: "border-amber-300", fill: "bg-amber-500" },
   { id: "approved" as PipelineStageId, icon: "✓", label: "موافق عليه", labelShort: "الموافقة", color: "sky", bg: "bg-sky-100", text: "text-sky-700", border: "border-sky-300", fill: "bg-sky-500" },
   { id: "final" as PipelineStageId, icon: "🔒", label: "معتمد نهائياً", labelShort: "الاعتماد", color: "emerald", bg: "bg-emerald-100", text: "text-emerald-700", border: "border-emerald-300", fill: "bg-emerald-500" },
-  { id: "erp" as PipelineStageId, icon: "🔗", label: "مُرحَّل لـ ERP", labelShort: "ERP", color: "indigo", bg: "bg-indigo-100", text: "text-indigo-700", border: "border-indigo-300", fill: "bg-indigo-500" },
-  { id: "reports" as PipelineStageId, icon: "📊", label: "تقارير ERP (قراءة)", labelShort: "التقارير", color: "slate", bg: "bg-slate-100", text: "text-slate-700", border: "border-slate-300", fill: "bg-slate-500" },
+  { id: "erp" as PipelineStageId, icon: "🔗", label: "دفعة تصدير مسجلة في ASSAB", labelShort: "دفعة", color: "indigo", bg: "bg-indigo-100", text: "text-indigo-700", border: "border-indigo-300", fill: "bg-indigo-500" },
+  { id: "reports" as PipelineStageId, icon: "📊", label: "سجلات دفعات ASSAB", labelShort: "سجلات الدفعات", color: "slate", bg: "bg-slate-100", text: "text-slate-700", border: "border-slate-300", fill: "bg-slate-500" },
 ] as const;
 
 export function getPipelineStage(op: Op): number {
@@ -102,11 +102,11 @@ export const EN_EXCEPTION_ITEMS = {
     navLabel: "View Mismatched Entries",
   },
   pendingErp: {
-    label: "Final-approved entries not yet posted to ERP",
+    label: "Final-approved entries without an ASSAB export batch",
     owner: "Head Accountant — has posting batch authority",
-    action: "Go to ERP Export and create a posting batch for these entries",
+    action: "Open export batches and record an ASSAB batch for these entries",
     age: "Final-approved — awaiting batch",
-    impactSuffix: " SAR missing from ERP — owner reports incomplete",
+    impactSuffix: " SAR not recorded in ASSAB export batches — owner reports incomplete",
     navLabel: "Open ERP Export Page",
   },
   corrections: {

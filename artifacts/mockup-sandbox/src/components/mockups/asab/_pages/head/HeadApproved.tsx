@@ -23,7 +23,7 @@ export function HeadApproved({ ops }: PageProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-gray-800">{t("المعتمدة نهائياً", "Final Approved")}</h2>
-          <p className="text-gray-400 text-sm mt-0.5">{approved.length} {t("سجل", "records")} · {erpPostedCount} {t("مُرحَّل لـ ERP", "Posted to ERP")} · {pendingErp} {t("في الانتظار", "pending")}</p>
+          <p className="text-gray-400 text-sm mt-0.5">{approved.length} {t("سجل", "records")} · {erpPostedCount} {t("دفعة مسجلة في ASSAB", "ASSAB batches recorded")} · {pendingErp} {t("بانتظار تسجيل الدفعة", "awaiting batch recording")}</p>
         </div>
         <button onClick={() => exportHeadOpsMut.mutate({ status: "final-approved", format: "xlsx" })}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition-all">
@@ -39,7 +39,7 @@ export function HeadApproved({ ops }: PageProps) {
           <ChevronsRight size={24} className={erpPostedCount > 0 ? "text-indigo-600 flex-shrink-0" : "text-amber-500 flex-shrink-0"} />
           <div>
             <p className={`font-extrabold text-2xl font-mono ${erpPostedCount > 0 ? "text-indigo-700" : "text-amber-600"}`}>{erpPostedCount}</p>
-            <p className={`text-xs ${erpPostedCount > 0 ? "text-indigo-600" : "text-amber-500"}`}>{t("مُرحَّل لـ ERP", "Posted to ERP")} {pendingErp > 0 ? `· ${pendingErp} ${t("انتظار", "pending")}` : `· ${t("اكتمل", "done")}`}</p>
+            <p className={`text-xs ${erpPostedCount > 0 ? "text-indigo-600" : "text-amber-500"}`}>{t("دفعات مسجلة في ASSAB", "ASSAB batches recorded")} {pendingErp > 0 ? `· ${pendingErp} ${t("بانتظار التسجيل", "awaiting recording")}` : `· ${t("اكتمل التسجيل", "recording complete")}`}</p>
           </div>
         </div>
       </div>
@@ -59,8 +59,8 @@ export function HeadApproved({ ops }: PageProps) {
                 <div className="flex items-center gap-2 mt-1.5">
                   <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs"><Lock size={9} /> {t("معتمد نهائياً", "Final Approved")}</Badge>
                   {op.erpPosted
-                    ? <Badge className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs"><ChevronsRight size={9} /> {t("مُرحَّل لـ ERP", "Posted to ERP")} · {op.erpBatchId || "—"}</Badge>
-                    : <Badge className="bg-amber-50 text-amber-600 border border-amber-200 text-xs">⏳ {t("في انتظار الترحيل لـ ERP", "Awaiting ERP Posting")}</Badge>
+                    ? <Badge className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs"><ChevronsRight size={9} /> {t("دفعة مسجلة في ASSAB", "ASSAB batch recorded")} · {op.erpBatchId || "—"}</Badge>
+                    : <Badge className="bg-amber-50 text-amber-600 border border-amber-200 text-xs">⏳ {t("بانتظار تسجيل دفعة ASSAB", "Awaiting ASSAB batch recording")}</Badge>
                   }
                 </div>
               </div>
