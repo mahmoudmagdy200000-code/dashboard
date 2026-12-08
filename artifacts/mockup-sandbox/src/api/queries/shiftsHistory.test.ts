@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const shiftsPath = new URL("./shifts.ts", import.meta.url);
 const source = ts.createSourceFile("shifts.ts", readFileSync(shiftsPath, "utf8"), ts.ScriptTarget.Latest, true);
-const names = ["historyRequestParams", "historyPageTarget", "historyBranchOptions", "useShiftsHistory"];
+const names = ["historyRequestParams", "historyPageTarget", "historyBranchOptions", "useShiftsHistory", "loadShiftHistory"];
 const declarations = source.statements.filter(node =>
   ts.isFunctionDeclaration(node) && node.name && names.includes(node.name.text),
 );
@@ -13,9 +13,9 @@ assert.equal(declarations.length, names.length, "history functions must exist");
 const compiled = ts.transpileModule(declarations.map(node => node.getText(source)).join("\n"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
 }).outputText;
-const calls: Array<{url:string; params:Record<string,unknown>}> = [];
-const api = {get: async (url:string, config:{params:Record<string,unknown>}) => {
-  calls.push({url, params:config.params});
+const calls: Array<{url:string; params:Record<string,unknown>; signal:AbortSignal}> = [];
+const api = {get: async (url:string, config:{params:Record<string,unknown>;signal:AbortSignal}) => {
+  calls.push({url, params:config.params, signal:config.signal});
   const hasFin01 = config.params.dateFrom === "2026-10-15" && config.params.branchId !== "branch-b";
   return {data:{data:hasFin01?[{id:"FIN-01"}]:[],meta:{page:config.params.page,pageSize:config.params.pageSize,total:hasFin01?1:0,totalPages:hasFin01?1:0}}};
 }};
@@ -25,6 +25,12 @@ const helpers = new Function("exports","useQuery","queryKeys","api",compiled +
   "\nreturn {historyRequestParams,historyPageTarget,historyBranchOptions,useShiftsHistory};"
 )({},useQuery,queryKeys,api);
 const {historyRequestParams,historyPageTarget,historyBranchOptions,useShiftsHistory} = helpers;
+const queryContext = (queryKey: readonly unknown[]) => ({
+  queryKey,
+  signal: new AbortController().signal,
+  meta: undefined,
+  client: {} as any,
+});
 
 test("history request sends only supported filters, a valid page and at most 100 rows", () => {
   assert.deepEqual(historyRequestParams({
@@ -43,12 +49,13 @@ test("history hook keys and GET parameters track the date and branch; FIN-01 fol
   assert.notDeepEqual(first.queryKey,later.queryKey);
   assert.notDeepEqual(first.queryKey,otherBranch.queryKey);
   assert.notDeepEqual(first.queryKey,nextPage.queryKey);
-  assert.deepEqual((await first.queryFn()).data.map((row:{id:string})=>row.id),["FIN-01"]);
-  assert.deepEqual((await later.queryFn()).data,[]);
-  assert.deepEqual((await otherBranch.queryFn()).data,[]);
-  assert.equal((await nextPage.queryFn()).meta.page,2);
+  assert.deepEqual((await first.queryFn(queryContext(first.queryKey))).data.map((row:{id:string})=>row.id),["FIN-01"]);
+  assert.deepEqual((await later.queryFn(queryContext(later.queryKey))).data,[]);
+  assert.deepEqual((await otherBranch.queryFn(queryContext(otherBranch.queryKey))).data,[]);
+  assert.equal((await nextPage.queryFn(queryContext(nextPage.queryKey))).meta.page,2);
   assert.equal(calls.length,4);
   assert.ok(calls.every(call => call.url === "/accountant/shifts/history" && !("status" in call.params)));
+  assert.ok(calls.every(call => call.signal instanceof AbortSignal), "React Query abort signal must reach the request");
 });
 
 test("pagination uses server page and totalPages at both edges", () => {
