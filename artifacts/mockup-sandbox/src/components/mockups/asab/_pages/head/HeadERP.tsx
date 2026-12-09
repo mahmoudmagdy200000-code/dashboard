@@ -52,7 +52,6 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
   // Only show ops that are final-approved but NOT yet ERP-posted
   const pendingErp = ops.filter(o => o.status === "final-approved" && !o.erpPosted);
   const postedOps = ops.filter(o => o.erpPosted);
-  const finalApproved = ops.filter(o => o.status === "final-approved");
 
   // Real dynamic counts from operations, no hardcoded counts
   const availableRestaurants = [...new Set(pendingErp.map(o => o.brandName || o.branch).filter(Boolean))];
@@ -386,9 +385,9 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                 <div><p className="text-2xl font-bold text-blue-700 font-mono">{totalAmt != null ? (totalAmt / 1000).toFixed(1) + "K" : "—"}</p><p className="text-xs text-blue-600">{t("ر.س إجمالي", "SAR total")}</p></div>
                 <div><p className="text-2xl font-bold text-blue-700 font-mono">{new Set(toPost.map(o => o.branch)).size}</p><p className="text-xs text-blue-600">{t("فرع مشارك", "branches")}</p></div>
               </div>
-              {finalApproved.length !== toPost.length && (
+              {postedOps.length > 0 && (
                 <div className="bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-2.5 text-xs text-indigo-700 font-medium">
-                  ✓ {finalApproved.length - toPost.length} {t("عملية مدرجة في دفعات ASSAB سابقة", "operations already recorded in previous ASSAB batches")}
+                  ✓ {postedOps.length} {t("عملية مدرجة في دفعات ASSAB سابقة", "operations already recorded in previous ASSAB batches")}
                 </div>
               )}
               <Btn

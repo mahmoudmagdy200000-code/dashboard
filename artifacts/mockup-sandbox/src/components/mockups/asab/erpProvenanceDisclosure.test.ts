@@ -3,6 +3,13 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GlobalWindow } from "happy-dom";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { HeadERP } from "./_pages/head/HeadERP.tsx";
+import type { Op, PageProps } from "./_shared/types";
+import { getLocalDateString } from "./headReviewGuards";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
@@ -70,4 +77,71 @@ test("ERP screens distinguish ASSAB export records from external ERP confirmatio
   assert.match(headErp, /useRetryERPBatch/);
   assert.match(headErp, /useDownloadERPBatch/);
   assert.match(headErp, /markErpPosted/);
+});
+
+test("ERP batch history count follows recorded operations when module filters change", async () => {
+  const win = new GlobalWindow({ url: "http://localhost:3000" });
+  const installedGlobals = Object.assign(globalThis, {
+    window: win,
+    document: win.document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const container = win.document.createElement("div");
+  win.document.body.append(container);
+  const root = createRoot(container as unknown as HTMLElement);
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+
+  const purchase: Op = {
+    id: "purchase",
+    branch: "North",
+    moduleKey: "purchases",
+    moduleLabel: "Purchases",
+    amount: 50,
+    operationDate: getLocalDateString(),
+    timeAgo: "",
+    match: "exact",
+    attachments: 0,
+    status: "final-approved",
+    origin: "procurement",
+  };
+  const sale: Op = { ...purchase, id: "sale", moduleKey: "sales", moduleLabel: "Sales" };
+  const priorSale: Op = { ...sale, id: "recorded-sale", erpPosted: true, erpBatchId: "batch-1" };
+  const noop = () => {};
+  const props: PageProps = {
+    detailId: null,
+    ops: [],
+    navigate: noop,
+    setModal: noop,
+    setDetailId: noop,
+    approveOp: noop,
+    rejectOp: noop,
+    finalApproveOp: noop,
+    bulkApprove: noop,
+  };
+  const render = (ops: Op[]) => act(() => root.render(
+    React.createElement(QueryClientProvider, { client }, React.createElement(HeadERP, { ...props, ops })),
+  ));
+  const recordedLabel = "عملية مدرجة في دفعات ASSAB سابقة";
+
+  try {
+    await render([purchase, sale]);
+    const purchaseFilter = [...container.querySelectorAll("label")].find(label => label.textContent === "المشتريات");
+    assert.ok(purchaseFilter);
+    const radio = purchaseFilter.querySelector("input");
+    assert.ok(radio);
+    await act(() => radio.click());
+    assert.match(container.textContent, /1تنتظر تسجيل دفعة ASSAB/);
+    assert.ok(!container.textContent.includes(recordedLabel), "Filtering out sales must not count them as recorded");
+
+    await render([purchase, sale, priorSale]);
+    assert.match(container.textContent, /1تنتظر تسجيل دفعة ASSAB/);
+    assert.ok(container.textContent.includes(`✓ 1 ${recordedLabel}`));
+  } finally {
+    await act(() => root.unmount());
+    client.clear();
+    await win.happyDOM.close();
+    Reflect.deleteProperty(installedGlobals, "window");
+    Reflect.deleteProperty(installedGlobals, "document");
+    Reflect.deleteProperty(installedGlobals, "IS_REACT_ACT_ENVIRONMENT");
+  }
 });
