@@ -1,0 +1,67 @@
+scenario,layer,IMPLEMENTED,PASSED_ISOLATED,AWAITING_STAGING,AWAITING_DEVICE,FAILED,ACCEPTED,BLOCKED_PRODUCT_DEFECT,outstanding
+DEC-01-COMPANY-TOLERANCE,browser-real-api,yes,yes,yes,no,no,no,no,pin Staging deployment and rerun with authorized synthetic tenants
+PUR-00,browser-real-api,yes,yes,yes,no,no,no,no,procurement creates both items and reads persisted IDs and prices
+PUR-SETUP-00,browser-native,partial,no,yes,yes,no,no,no,external C registration is real UI; C item link requires API; native picker awaiting device
+PUR-E2E-01..11,browser-native,partial,no,yes,yes,no,no,no,branch requests and procurement grouping through physical receipt and accountant/head reconciliation
+PUR-E2E-12-P/D,browser-native,partial,no,yes,yes,no,no,no,native handoff and remaining shortage rejection correction and resubmission variants
+PUR-E2E-13..16,browser-native,partial,no,yes,yes,no,no,no,zero VAT and signed physical returns with financial approvals
+PUR-E2E-17-S/T,browser-native,partial,no,yes,yes,no,no,no,isolated HTTP checks are in PUR-E2E-17-S/T-DETAILS; native evidence pending
+PUR-E2E-18..20,browser-native,partial,no,yes,yes,no,no,no,download and reconcile purchase invoice workbook plus duplicate batch and mobile/UX scenarios
+SETUP-00-CODED-LINKS,browser-real-api,yes,yes,yes,yes,no,no,no,A/B portal and C accountant browser registration; C item link API; both branch quote and supplier ID readbacks
+PUR-E2E-12-D-EXACT,browser-real-api,yes,yes,yes,yes,no,no,no,exact five percent with branch-manager approval and financial finalization
+PUR-E2E-12-P-PRICE,browser-real-api,yes,yes,yes,yes,no,no,no,grouped order through ERP eligibility; quantity and correction variants pending
+PUR-E2E-18-INVOICE-RECONCILIATION,laravel-workbook-http,yes,yes,yes,no,no,no,no,V1.4 original regression exports approved 47.25 SAR
+PUR-E2E-20-SUPPLIER-EMPTY,browser-real-api,yes,yes,yes,yes,no,no,no,empty and network recovery slice; track and returns screens remain open
+PUR-R3-POLICY,backend-contract,yes,yes,yes,no,no,no,no,link outcomes to operational R3 test evidence
+P07/R02,http-workflow,yes,yes,yes,yes,no,no,no,V1.4 original handoff and physical return assertions pass on isolated Backend 697f6538
+DAILY-CLOSE-FINAL,browser-native,partial,yes,yes,yes,no,no,no,isolated HTTP lifecycle passes through head final approval and remains pending staging and device
+EMP-0007,backend-contract,yes,yes,yes,no,no,no,no,V1.4 formatted and numeric employee search with scoped records passed T09
+EMP-01-UI,browser-real-api,yes,yes,yes,no,no,no,no,confirm period and role on current staging
+EMP-SETTLEMENT-FULL,browser-native,partial,no,yes,yes,no,no,no,partial and full settlement plus liability and final review
+EMP-SETTLEMENT-PARTIAL-FULL,browser-real-api,yes,yes,yes,yes,no,no,no,advance plus partial and final settlement through head approval and live Excel redownload
+INV-04,browser-real-api,yes,yes,yes,no,no,no,no,operator review with populated dated inventory
+INV-FULL-CLOSE,browser-native,partial,no,yes,yes,no,no,no,PARTIAL COMPLETE correction close late cost decision and actual balance
+WASTE-FULL,browser-native,partial,no,yes,yes,no,no,no,native registration approval final stock write and employee liability
+TRANSFER-FULL,browser-native,partial,no,yes,yes,no,no,no,physical sender and receiver partial receipt discrepancy return and signed quantities/costs
+FIX-01-REGISTER-IMPORT,browser-real-api,yes,yes,yes,no,no,no,no,rerun registration and selective workbook on intended release
+FIX-01-PHYSICAL,browser-native,partial,no,yes,yes,no,no,no,register receive transfer partial acceptance loss and liability
+COMPANY-LIFECYCLE,browser-native,partial,no,yes,yes,no,no,no,first password invite and accept role change revoke sessions and access per company
+ERP-OPENING-REPORTS,cross-module,partial,no,yes,no,no,no,no,see the opening valuation and custody rollover and module-specific ERP rows; whole cross-module source reconciliation remains open
+G5-ADB-SCREEN-OBSERVATIONS,native-device,yes,no,yes,yes,no,no,no,V1.4 Build 42 physical-device observations and actor evidence pending
+PUR-E2E-12-D-ABOVE-PERCENT,browser-real-api,yes,yes,yes,yes,no,no,no,one halala above 5%; scoped brand owner and one replayed approval
+PUR-E2E-12-D-ABOVE-CAP,browser-real-api,yes,yes,yes,yes,no,no,no,one halala above SAR 100; scoped brand owner and audited ERP amount
+PUR-E2E-12-P-DEC03-AGGREGATE,browser-real-api,yes,yes,yes,yes,no,no,no,three taxable lines reconcile four VAT halalas and ERP total
+PUR-E2E-12-D-DEC02-LATE-COST,browser-real-api,yes,yes,yes,yes,no,no,no,approved closing count and cost period; late delta pending; no movement or revision change
+PUR-E2E-20-SUPPLIER-POPULATED,browser-real-api,yes,yes,yes,yes,no,no,no,pending order amounts and actions across Arabic and English and three widths; track and returns outstanding
+PUR-E2E-02-SUPPLIER-ACCEPT,browser-real-api,yes,yes,yes,yes,no,no,no,pending order accepted via supplier browser; separate rejection and pipeline scenarios remain
+PUR-E2E-17-S/T-LISTS,laravel-http,yes,yes,yes,yes,no,no,no,own-order listing and independent tenant finance list
+PUR-E2E-19-SPLIT-REPLAY,browser-real-api,yes,yes,yes,yes,no,no,no,two receipt IDs and identical replay with movement and monthly cost readback
+PUR-E2E-12-D-AT-CAP,browser-real-api,yes,yes,yes,yes,no,no,no,branch manager decision at exact SAR 100 cap
+PUR-E2E-12-D-COMBINED-EXCESS,browser-real-api,yes,yes,yes,yes,no,no,no,combined variance and single release of reserved stock
+PUR-E2E-09-SHORTAGE,browser-real-api,yes,yes,yes,yes,no,no,no,accept-as-is posts three of four units and pays 13500 halalas after accountant and head review
+PUR-E2E-12-D-CORRECTION,browser-real-api,yes,yes,yes,yes,no,no,no,price rejection and corrected invoice and head return to review followed by reapproval without an extra stock posting
+PUR-E2E-16-CREDIT,browser-real-api,yes,yes,yes,yes,no,no,no,physical credit and cash refund release one unit each; signed finance and cumulative DEC-01 approvals verified
+PUR-E2E-17-AUTHORIZED-EVIDENCE,browser-real-api,yes,yes,yes,yes,no,no,no,authorized accountant opens invoice attachment viewer; authenticated download matches fixture bytes
+INV-POST-APPROVAL-RECOUNT,browser-real-api,yes,yes,yes,yes,no,no,no,real count approval then accountant-only correction with actor audit and one negative quantity movement
+PUR-E2E-18-MIXED,browser-real-api,yes,yes,yes,no,no,no,no,approved receipt segments 4600 and 4725 halalas with original PO 4500 and VAT and ERP total reconciled
+R04,laravel-http,yes,yes,yes,no,no,no,no,accountant reallocates SAR 20 from cashier to manager; cash reversal and correction audit survive exact replay
+R05,laravel-http,yes,yes,yes,no,no,no,no,head return to accountant then manager resubmission and final approval on the same shift operation without financial repost
+R06,laravel-http,yes,no,yes,no,yes,no,yes,CASH-16 repayment rejects SAR 5 with HTTP 422 after approved SAR 20 shortage is visible as negative cashier balance
+R07,laravel-http,yes,yes,yes,no,no,no,no,SAR 25 confirmed from SAR 40 counted; SAR 15 remains with sender and confirmation replay has no effect
+CUSTODY-EXP-LIABILITY,browser-real-api,yes,yes,yes,yes,no,no,no,SAR 300 funded by real accountant browser send and manager receipt; SAR 40 expensed once; separate SAR 10 approved employee charge settles to zero after head approval; actual XLSX reconciles two movements and branch custody stays SAR 260
+PUR-E2E-17-S/T-DETAILS,browser-and-laravel-http,yes,yes,yes,yes,no,no,no,authorized supplier detail and accountant invoice viewer; foreign supplier and tenant denied on known synthetic order or evidence IDs without metadata or redirect; foreign invoice absent in Chromium and expired download token returns 401
+FIX-01-BRANCH-RECEIPT,browser-real-api,yes,yes,yes,yes,no,no,no,Chromium registration then branch receipt and safe replay; accountant confirms register and preserves SAR 123.45 original and book values
+TRANSFER-HTTP,laravel-http,yes,yes,yes,yes,no,no,no,real request and dispatch of two items; partial receipt and returned remainders; exact balances and sender costs; unauthorized closure denied and replay does not repost
+INV-MONTH-CLOSE,laravel-http,yes,yes,yes,yes,no,no,no,actual daily correction and monthly count plus PARTIAL and COMPLETE CSV revisions; head locks weighted cost at 2500 halalas and reopening preserves persisted balances
+WASTE-DAMAGE-HTTP,laravel-http,yes,yes,yes,yes,no,no,no,owner and finance approvals post two damaged units and 5000 halalas of employee liability once; later cost change preserves frozen amounts
+ERP-APPROVED-RECEIPT-XLSX,browser-real-api,yes,yes,yes,no,no,no,no,final mixed-price receipt reconciles to its 21448-halala row and the other eligible rows for the same day and module; duplicate export denied; downstream connector simulated
+FIX-01-TRANSFER-AND-DAMAGE,browser-real-api,yes,yes,yes,yes,no,no,no,destination receives one of two approved assets; companion remains in source custody; replay denied; loss and damage decisions and original value remain in history
+COMPANY-ROLE-REVOCATION,laravel-http,yes,yes,yes,no,no,no,no,foreign tenant cannot replace membership; same-tenant reassignment revokes access and refresh and enforces the replacement branch role
+ERP-SALES-RECONCILIATION,browser-real-api,yes,yes,yes,no,no,no,no,two branches reconcile 203468 halalas; a pending source stays excluded until approved and goes into a distinct 2261-halala batch; original XLSX stays unchanged; connector simulated
+OPENING-EXCEL-MIG-02,unsupported-by-product,no,no,no,no,no,no,no,pinned application has no dedicated per-branch opening-balance Excel import for stock or cash or custody; malformed file and duplicate import cannot be exercised
+ERP-SIGNED-NON-PURCHASE,unsupported-by-product,no,no,no,no,no,no,no,negative sales and expense report inputs are rejected with 422; no supported negative source was identified for these export workflows; purchasing credits have separate evidence
+GATE-B-PUBLIC,staging-public,yes,no,no,no,no,no,no,Vercel alias resolves to deployment dpl_FRohZ4erivwu6FgJ7QFS4x8wB1uw at fa5fc22f; Dashboard and Backend health 200; protected route 401 without auth; CORS preflight 204
+GATE-B-AUTHENTICATED,staging-readonly,partial,no,yes,no,no,no,no,no authorized fixture credentials or independent Coolify runtime read access are available; the existing dispatcher requires attestation and pins an older release
+OPENING-CUSTODY-ROLLOVER,browser-real-api,yes,yes,yes,no,no,no,no,manager confirms 30000 halalas after accountant browser send; one 4000-halala expense leaves 26000 halalas for next month; peer and foreign branches unchanged
+ERP-OWNER-EXPENSE-RECONCILIATION,laravel-http,yes,yes,yes,no,no,no,no,owner approval creates final mirror of the 4000-halala source expense; accountant and head cannot decide the expense; only head exports; actual XLSX and duplicate prevention verified; connector simulated
+OPENING-STOCK-VALUATION,laravel-http,yes,yes,yes,no,no,no,no,50 measured units per branch reconcile to 58750 and 70000 opening halalas; scoped review and head approval freeze both records; repeat count approval and valuation close add no stock or value
