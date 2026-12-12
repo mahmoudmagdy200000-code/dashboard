@@ -282,7 +282,7 @@ test('P08 branch manager approves shortage liability, closes the day and submits
   const after = ok(await ops.detail(acc, found.op!.id), 'SHF detail after manager approval');
   expect(after.body.liability.managerApprovalStatus).toBe('approved');
 
-  ok(await manager.end(bm), 'manager workday/end');
+  ok(await manager.end(bm, s.managerDayId), 'manager workday/end');
   const cur = ok(await manager.current(bm), 'workday/current after end');
   expect(cur.body?.data?.shift?.status).toBe('completed');
   const rev = cur.body?.data?.shift?.daily_close?.report_revision;
