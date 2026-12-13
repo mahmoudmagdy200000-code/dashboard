@@ -569,9 +569,15 @@ export interface PlatformErpPreflight {
 
 export interface PlatformErpBatch {
   id: string;
+  batchId?: string;
+  moduleKey?: string;
   status: string;
-  operationsCount: number;
-  totalHalalas?: number;
+  statusLabelAr?: string;
+  operationCount: number;
+  totalAmount?: number;
+  totalAmountHalalas?: number;
+  operationIds?: string[];
+  batchDate?: string;
   createdAt: string;
   completedAt?: string;
   fileUrl?: string;

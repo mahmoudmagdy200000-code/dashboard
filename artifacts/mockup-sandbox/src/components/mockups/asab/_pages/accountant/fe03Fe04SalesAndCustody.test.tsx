@@ -283,7 +283,7 @@ test("FE-04: AccCompanyEmployees searches by empNumber or name, separates Dues v
 
   const emp1: Employee = {
     id: "emp-1001",
-    empNumber: "1001",
+    empNumber: "EMP-0001",
     name: "فهد العتيبي",
     phone: "0500001001",
     role: "كاشير",
@@ -416,8 +416,11 @@ test("FE-04: AccCompanyEmployees searches by empNumber or name, separates Dues v
   const requestedEmployeeParams: Array<Record<string, unknown>> = [];
   const origGet = api.get.bind(api);
   api.get = (async (url: string, config?: { params?: Record<string, unknown> }) => {
-    if (url === "/company/me/employees") requestedEmployeeParams.push(config?.params ?? {});
-    return { data: { data: [emp1], meta: { total: 1, page: 1, pageSize: 100, totalPages: 1 } } } as never;
+    const params = config?.params ?? {};
+    if (url === "/company/me/employees") requestedEmployeeParams.push(params);
+    const number = String(params.empNumber ?? "");
+    const data = ["", "1", "EMP-0001", "EMP0001"].includes(number) ? [emp1] : [];
+    return { data: { data, meta: { total: data.length, page: 1, pageSize: 100, totalPages: data.length } } } as never;
   }) as typeof api.get;
 
   const container = document.createElement("div");
@@ -438,21 +441,19 @@ test("FE-04: AccCompanyEmployees searches by empNumber or name, separates Dues v
       );
     });
 
-    // Search by empNumber "1001" and "EMP-0007" uses empNumber param (matching backend EmployeeController)
     const searchInput = container.querySelector('input[placeholder*="EMP-0007"]') as HTMLInputElement;
     assert.ok(searchInput, "Search input advertises employee number and name");
-    await act(async () => setInputValue(searchInput, "1001"));
+    await act(async () => setInputValue(searchInput, "9999"));
     await flushUi();
-    assert.ok(
-      requestedEmployeeParams.some((p) => p.empNumber === "1001" && p.q === undefined),
-      `Expected empNumber=1001 in requestedEmployeeParams, got: ${JSON.stringify(requestedEmployeeParams)}`,
-    );
-    await act(async () => setInputValue(searchInput, "EMP-0007"));
-    await flushUi();
-    assert.ok(
-      requestedEmployeeParams.some((p) => p.empNumber === "EMP-0007" && p.q === undefined),
-      `Expected empNumber=EMP-0007 in requestedEmployeeParams, got: ${JSON.stringify(requestedEmployeeParams)}`,
-    );
+    assert.ok(requestedEmployeeParams.some((p) => p.empNumber === "9999"));
+    assert.doesNotMatch(container.textContent ?? "", /فهد العتيبي/);
+
+    for (const number of ["1", "EMP-0001", "EMP0001"]) {
+      await act(async () => setInputValue(searchInput, number));
+      await flushUi();
+      assert.ok(requestedEmployeeParams.some((p) => p.empNumber === number && p.q === undefined));
+      assert.match(container.textContent ?? "", /فهد العتيبي/);
+    }
 
     // Select employee row -> defaults directly to Shift Cash Custody tab for cashier
     const empBtn = Array.from(container.querySelectorAll("button")).find((b) => (b.textContent ?? "").includes("فهد العتيبي"))!;

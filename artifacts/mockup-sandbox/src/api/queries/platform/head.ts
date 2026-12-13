@@ -308,7 +308,22 @@ export function useErpBatchesPlatform(filter: PlatformErpFilter = {}) {
         { params: filter },
       );
       const d = res.data;
-      return Array.isArray(d) ? d : (d.data ?? []);
+      return Array.isArray(d)
+        ? { data: d, meta: { page: filter.page ?? 1, pageSize: d.length, total: d.length, totalPages: 1 } }
+        : d;
+    },
+  });
+}
+
+export function useErpBatchDetailsPlatform(batchId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.platformErpBatchStatus(batchId ?? ""),
+    enabled: Boolean(batchId),
+    staleTime: 15_000,
+    queryFn: async () => {
+      const res = await api.get<PlatformErpBatch | { data: PlatformErpBatch }>(`/erp/batches/${encodeURIComponent(batchId!)}/status`);
+      const payload = res.data;
+      return "data" in payload ? payload.data : payload;
     },
   });
 }

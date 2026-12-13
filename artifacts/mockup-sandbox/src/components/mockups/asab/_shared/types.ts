@@ -1,4 +1,5 @@
 import type { Operation as ApiOperation } from "../../../../api/types";
+import type { ERPBatch } from "../../../../api/queries/head";
 
 export type RoleId = "admin" | "head" | "accountant" | "branch" | "procurement" | "supplier";
 export type PageId = string;
@@ -83,7 +84,7 @@ export interface PageProps {
   bulkApprove: (ids: string[]) => void;
   returnForReview?: (id: string, note?: string) => void;
   addCorrectiveOp?: (refId: string) => void;
-  markErpPosted?: (ids: string[]) => Promise<string> | void;
+  markErpPosted?: (ids: string[]) => Promise<string | { batchId: string; batches?: ERPBatch[] }> | void;
 }
 
 export interface AdminUserData {

@@ -108,10 +108,12 @@ export interface ERPBatch {
   id: string;
   batchId?: string;
   moduleKey?: string;
+  batchDate?: string;
   status: "ready" | "exported" | "failed" | "success" | string;
   statusLabelAr?: string;
   operationCount?: number;
   operationsCount?: number;
+  operationIds?: string[];
   totalAmount?: number;
   totalHalalas?: number;
   branchCount?: number;
@@ -119,6 +121,13 @@ export interface ERPBatch {
   completedAt?: string | null;
   createdAt: string;
   fileUrl?: string;
+  erpResponse?: { ok?: boolean; error?: string; mock?: boolean } | null;
+}
+
+export interface ERPBatchCreateResponse extends Partial<ERPBatch> {
+  batches?: ERPBatch[];
+  count?: number;
+  totalAmountHalalas?: number;
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────
@@ -263,13 +272,25 @@ export function useCreateERPBatch() {
       operationIds?: string[];
       filters?: Record<string, unknown>;
     }) => {
-      const res = await api.post<ERPBatch>("/erp/batches", body);
+      const res = await api.post<ERPBatchCreateResponse>("/erp/batches", body);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: queryKeys.erpBatches });
+      qc.invalidateQueries({ queryKey: ["platform", "erp", "batches"] });
       qc.invalidateQueries({ queryKey: queryKeys.erpEligibleOperations });
-      toast.success("تم إنشاء دفعة ERP");
+      const created = Array.isArray(data?.batches) && data.batches.length > 0
+        ? data.batches
+        : (data?.batchId || data?.id ? [data as ERPBatch] : []);
+      const failedCount = created.filter((b) => b.status === "failed").length;
+      const exportedCount = created.filter((b) => b.status === "exported" || b.status === "success" || b.status === "completed").length;
+      if (failedCount > 0 && exportedCount > 0) {
+        toast.warning("تم تسجيل بعض الدفعات وفشل تسجيل دفعات أخرى");
+      } else if (failedCount > 0 && exportedCount === 0) {
+        toast.error("فشل تسجيل دفعة ERP");
+      } else {
+        toast.success("تم إنشاء دفعة ERP");
+      }
     },
     onError: (e) => toast.error(getErrorMessage(e, "ar")),
   });

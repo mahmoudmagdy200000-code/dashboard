@@ -545,7 +545,7 @@ interface PageProps {
   bulkApprove: (ids: string[]) => void;
   returnForReview?: (id: string, note?: string) => void;
   addCorrectiveOp?: (refId: string) => void;
-  markErpPosted?: (ids: string[]) => Promise<string> | void;
+  markErpPosted?: (ids: string[]) => Promise<string | { batchId: string; batches?: any[] }> | void;
 }
 
 interface NavSection { section: string }
@@ -1535,7 +1535,7 @@ function AppShell({ state, ops, period, setPeriod, approveOp, rejectOp, finalApp
   approveOp: (id: string) => void; rejectOp: (id: string, r: string) => void;
   finalApproveOp: (id: string, conditional?: { note: string }) => void; bulkApprove: (ids: string[]) => void;
   returnForReview?: (id: string, note?: string) => void;
-  addCorrectiveOp?: (refId: string) => void; markErpPosted?: (ids: string[]) => Promise<string> | void;
+  addCorrectiveOp?: (refId: string) => void; markErpPosted?: (ids: string[]) => Promise<string | { batchId: string; batches?: any[] }> | void;
   navigate: (p: PageId) => void; logout: () => void;
   setModal: (id: string | null) => void; setDetailId: (id: string | null) => void;
   allowedRoles: RoleId[]; onSelectRole: (role: RoleId) => void;
@@ -2747,10 +2747,9 @@ export function ASABPrototype() {
     });
   };
 
-  // ERP posting: marks ops as posted with batch ID — separate from final-approval.
-  // B-H4: create the batch on the backend and adopt the server-issued batchId (uuid/human id)
-  // instead of generating one on the client.
-  const markErpPosted = async (ids: string[]): Promise<string> => {
+  // ERP posting: marks only operations in actually exported batches using
+  // server-issued batchId + status; failed batches never stamp ops as posted.
+  const markErpPosted = async (ids: string[]): Promise<{ batchId: string; batches: any[] }> => {
     const opsToPost = ops.filter(o => ids.includes(o.id));
     if (opsToPost.some(o => o.amount == null)) {
       throw new Error("لا يمكن ترحيل عمليات ذات مبالغ مالية مفقودة أو غير محددة");
@@ -2763,18 +2762,35 @@ export function ASABPrototype() {
       inFlightOps.current,
       async () => {
         const res = await erpBatchMut.mutateAsync({ operationIds: ids });
-        const serverBatchId = (res as any)?.batchId ?? (res as any)?.batch_id ?? (res as any)?.id ?? "";
+        const batches = Array.isArray((res as any)?.batches) && (res as any).batches.length > 0
+          ? (res as any).batches
+          : ((res as any)?.batchId || (res as any)?.batch_id || (res as any)?.id ? [res] : []);
+        const serverBatchId = (res as any)?.batchId ?? (res as any)?.batch_id ?? (res as any)?.id ?? batches[0]?.batchId ?? batches[0]?.id ?? "";
         if (!serverBatchId || typeof serverBatchId !== "string" || !serverBatchId.trim()) {
           throw new Error("لم يتم استلام معرّف الدفعة من الخادم");
         }
-        return serverBatchId;
+        return { batchId: serverBatchId, batches };
       },
-      (serverBatchId) => {
-        setOps(p => p.map(o =>
-          set.has(o.id) && o.status === "final-approved" && !o.erpPosted
-            ? { ...o, erpPosted: true, erpBatchId: serverBatchId, erpPostedAt: postedAt }
-            : o
-        ));
+      ({ batches }) => {
+        const exportedOpBatch = new Map<string, string>();
+        for (const b of batches) {
+          const st = b?.status;
+          if (st !== "exported" && st !== "success" && st !== "completed") continue;
+          const bid = b?.batchId ?? b?.batch_id ?? b?.id ?? "";
+          if (!bid) continue;
+          if (Array.isArray(b?.operationIds)) {
+            for (const opId of b.operationIds) exportedOpBatch.set(String(opId), bid);
+          } else if (batches.length === 1) {
+            for (const opId of ids) exportedOpBatch.set(opId, bid);
+          }
+        }
+        if (exportedOpBatch.size > 0) {
+          setOps(p => p.map(o =>
+            set.has(o.id) && o.status === "final-approved" && !o.erpPosted && exportedOpBatch.has(o.id)
+              ? { ...o, erpPosted: true, erpBatchId: exportedOpBatch.get(o.id), erpPostedAt: postedAt }
+              : o
+          ));
+        }
         if (typeof salesQueryClient !== "undefined" && typeof salesQueryClient?.invalidateQueries === "function") {
           void salesQueryClient.invalidateQueries({ queryKey: queryKeys.operations() });
         }
