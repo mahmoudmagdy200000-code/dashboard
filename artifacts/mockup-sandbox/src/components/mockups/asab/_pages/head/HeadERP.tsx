@@ -33,14 +33,14 @@ import { Badge } from "../../components/Badge";
 export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps & { initialTab?: "export" | "reports" }) {
   useErpEligibleOperationsPlatform();
   // B-H4: preflight checklist + previous batches log now come from the API.
-  const { data: erpPreflight } = useErpPreflightPlatform();
+  const { data: erpPreflight, isError: isPreflightError, refetch: refetchPreflight } = useErpPreflightPlatform();
   const [batchPage, setBatchPage] = useState(1);
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [batchModuleFilter, setBatchModuleFilter] = useState("");
   const [batchStatusFilter, setBatchStatusFilter] = useState<"" | "ready" | "exported" | "failed">("");
   const [batchDateFrom, setBatchDateFrom] = useState("");
   const [batchDateTo, setBatchDateTo] = useState("");
-  const { data: erpBatches } = useErpBatchesPlatform({
+  const { data: erpBatches, isError: isBatchesError, refetch: refetchBatches } = useErpBatchesPlatform({
     page: batchPage,
     pageSize: 20,
     moduleKey: batchModuleFilter || undefined,
@@ -233,10 +233,15 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
       {tab === "export" && (<>
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
           <h3 className="font-bold text-gray-800 text-sm mb-3 flex items-center gap-2"><CheckCircle2 size={15} className="text-emerald-500" /> {t("قائمة التحقق قبل التصدير", "Pre-Export Validation Checklist")}</h3>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {/* B-H4: checks from GET /head/erp/preflight */}
-            {preflightChecks.length === 0
-              ? <div className="col-span-2 text-xs text-gray-400 px-3 py-2">{t("لا توجد فحوصات متاحة", "No checks available")}</div>
+            {isPreflightError
+              ? <div role="alert" className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <span>{t("تعذّر تحميل فحوصات ما قبل التصدير", "Could not load pre-export checks")}</span>
+                  <button type="button" onClick={() => void refetchPreflight()} className="font-semibold underline">{t("إعادة المحاولة", "Retry")}</button>
+                </div>
+              : preflightChecks.length === 0
+              ? <div className="sm:col-span-2 text-xs text-gray-400 px-3 py-2">{t("لا توجد فحوصات متاحة", "No checks available")}</div>
               : preflightChecks.map((c, i) => (
                 <div key={i} className={`flex items-center gap-2 text-xs rounded-lg px-3 py-2 ${c.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
                   {c.ok ? <CheckCircle2 size={12} /> : <AlertTriangle size={12} />}
@@ -299,7 +304,12 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
           ) : <>
           <div className="space-y-2">
             {/* Previous batches are paginated by the API and retain the server ordering. */}
-            {erpBatchRows.length === 0
+            {isBatchesError
+              ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <span>{t("تعذّر تحميل سجل دفعات التصدير", "Could not load export batches log")}</span>
+                  <button type="button" onClick={() => void refetchBatches()} className="font-semibold underline">{t("إعادة المحاولة", "Retry")}</button>
+                </div>
+              : erpBatchRows.length === 0
               ? <div className="text-xs text-gray-400 px-3 py-2">{t("لا توجد دفعات ترحيل سابقة", "No previous export batches")}</div>
               : erpBatchRows.map((h, i) => {
                 const bid = h.batchId ?? h.id ?? "—";
@@ -321,7 +331,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                       : (h.statusLabelAr ?? t("حالة غير معروفة", "Unknown status"));
                 const statusCls = isExported ? "bg-emerald-100 text-emerald-700" : isFailed ? "bg-red-100 text-red-700" : isReady ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-600";
                 return (
-                  <div key={i} className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-50 border border-gray-100">
+                  <div key={i} className="flex flex-wrap items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-50 border border-gray-100">
                     <span className="font-mono text-xs text-purple-600 flex-1">{bid}</span>
                     <span className="text-[11px] text-gray-400">{bdate ? new Date(bdate).toLocaleDateString("ar-SA") : ""}</span>
                     <span className="text-xs font-mono font-bold text-gray-700">{bcount} {t("عملية", "ops")}</span>
@@ -455,7 +465,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                 </div>
               </div>
 
-              <div className="bg-blue-50 rounded-xl p-4 grid grid-cols-3 gap-3 text-center border border-blue-100">
+              <div className="bg-blue-50 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center border border-blue-100">
                 <div><p className="text-2xl font-bold text-blue-700 font-mono">{toPost.length}</p><p className="text-xs text-blue-600">{t("تنتظر تسجيل دفعة ASSAB", "Awaiting ASSAB batch recording")}</p></div>
                 <div><p className="text-2xl font-bold text-blue-700 font-mono">{totalAmt != null ? (totalAmt / 1000).toFixed(1) + "K" : "—"}</p><p className="text-xs text-blue-600">{t("ر.س إجمالي", "SAR total")}</p></div>
                 <div><p className="text-2xl font-bold text-blue-700 font-mono">{new Set(toPost.map(o => o.branch)).size}</p><p className="text-xs text-blue-600">{t("فرع مشارك", "branches")}</p></div>
@@ -477,10 +487,11 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
           )}
           {step === 1 && (
             <div className="space-y-4">
-              <table className="w-full" dir={dir}>
+              <div className="overflow-x-auto">
+              <table className="w-full min-w-[600px]" dir={dir}>
                 <thead className="bg-gray-50"><tr className="text-xs text-gray-500 font-semibold">
-                  <th className="px-4 py-3 text-right">{t("رقم العملية", "Op ID")}</th><th className="px-4 py-3 text-right">{t("الموديول", "Module")}</th>
-                  <th className="px-4 py-3 text-right">{t("الفرع", "Branch")}</th><th className="px-4 py-3 text-center">{t("المبلغ", "Amount")}</th>
+                  <th className="px-4 py-3 text-start">{t("رقم العملية", "Op ID")}</th><th className="px-4 py-3 text-start">{t("الموديول", "Module")}</th>
+                  <th className="px-4 py-3 text-start">{t("الفرع", "Branch")}</th><th className="px-4 py-3 text-center">{t("المبلغ", "Amount")}</th>
                 </tr></thead>
                 <tbody className="divide-y divide-gray-100">
                   {toPost.length === 0
@@ -497,6 +508,7 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                   }
                 </tbody>
               </table>
+              </div>
               <div className="flex gap-3">
                 <Btn onClick={() => setStep(0)}>← {t("رجوع", "Back")}</Btn>
                 <Btn variant="primary"
@@ -554,14 +566,14 @@ export function HeadERP({ ops, markErpPosted, initialTab = "export" }: PageProps
                       </h3>
                       <p className="text-gray-400 text-xs mt-1 font-mono">{t("معرّف دفعة ASSAB:", "ASSAB Batch ID:")} {postedBatchId || "—"}</p>
                       {createdBatches.length > 0 && (
-                        <div className="mt-4 max-w-xl mx-auto space-y-2 text-right">
+                        <div className="mt-4 max-w-xl mx-auto space-y-2 text-start">
                           {createdBatches.map((b, idx) => {
                             const bid = b.batchId ?? b.id ?? "—";
                             const st = b.status ?? "unknown";
                             const bExported = st === "exported" || st === "success" || st === "completed";
                             const bFailed = st === "failed";
                             return (
-                              <div key={bid + idx} className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-xs">
+                              <div key={bid + idx} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-xs">
                                 <span className="font-mono text-purple-700 font-bold">{bid}</span>
                                 <span className="text-gray-600">{b.moduleKey ?? "—"}</span>
                                 <span className="font-mono">{b.operationCount ?? (Array.isArray(b.operationIds) ? b.operationIds.length : 0)} {t("عملية", "ops")}</span>

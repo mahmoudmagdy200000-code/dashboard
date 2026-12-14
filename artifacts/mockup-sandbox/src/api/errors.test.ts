@@ -184,3 +184,38 @@ test('Normalization across all three response envelopes', () => {
   assert.equal(bareText.message, 'Connection timed out');
   assert.equal(bareText.messageAr, 'Connection timed out');
 });
+
+test('HTTP 500 Internal Server Error normalization and AR/EN fallback messages', () => {
+  const legacy500 = new ApiError({
+    error: {
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Internal server error',
+      messageAr: 'حدث خطأ داخلي في الخادم',
+    },
+    requestId: 'req_500_1',
+  }, 500);
+  assert.equal(legacy500.status, 500);
+  assert.equal(legacy500.code, 'INTERNAL_SERVER_ERROR');
+  assert.equal(getErrorMessage(legacy500, 'ar'), 'حدث خطأ داخلي في الخادم');
+  assert.equal(getErrorMessage(legacy500, 'en'), 'Internal server error');
+
+  const v1_500 = new ApiError({
+    success: false,
+    message: 'Database connection failed',
+    errors: { code: 'DB_UNAVAILABLE' },
+  }, 500);
+  assert.equal(v1_500.status, 500);
+  assert.equal(v1_500.code, 'DB_UNAVAILABLE');
+  assert.equal(getErrorMessage(v1_500, 'ar'), 'Database connection failed');
+  assert.equal(getErrorMessage(v1_500, 'en'), 'Database connection failed');
+
+  const empty500 = new ApiError({}, 500);
+  assert.equal(empty500.status, 500);
+  assert.equal(empty500.code, 'UNKNOWN');
+  assert.equal(getErrorMessage(empty500, 'ar'), 'حدث خطأ غير متوقع');
+  assert.equal(getErrorMessage(empty500, 'en'), 'حدث خطأ غير متوقع');
+
+  assert.equal(getErrorMessage(null, 'ar'), 'حدث خطأ غير متوقع');
+  assert.equal(getErrorMessage(null, 'en'), 'An unexpected error occurred');
+  assert.equal(getErrorMessage(new Error('HTTP 500'), 'en'), 'HTTP 500');
+});
