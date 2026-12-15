@@ -1,6 +1,5 @@
 import { expect, type Page, type Locator } from '@playwright/test';
 import type { AdminSession } from '../api/auth';
-import { startUiTrace } from '../fixtures';
 
 /**
  * Page objects for the routed CompanyDashboard (dashboard @ ce078df).
@@ -39,7 +38,7 @@ export async function openAs(page: Page, frontendUrl: string, session: AdminSess
   );
   // Start the browser-context trace only now, so the injected tokens (init-script
   // arguments) are not recorded. See src/fixtures.ts for retention on failure.
-  await startUiTrace(page);
+
   await page.goto(frontendUrl + '/');
 }
 
@@ -128,6 +127,64 @@ export async function expectPanelLine(panel: Locator, labelEn: string, value: st
   const label = panel.page().locator('span', { hasText: new RegExp(`^${escapeRe(labelEn)}$`) });
   const line = panel.locator('div.justify-between').filter({ has: label }).first();
   await expect(line.locator('bdi'), `panel line "${labelEn}"`).toHaveText(value);
+}
+
+/**
+ * Wait for New Requests incoming purchase orders to finish rendering on each page
+ * and locate an order row across server pages by orderNumber.
+ */
+export async function locateIncomingOrderOnNewRequests(
+  page: Page,
+  orderNumber: string,
+  maxHops = 25,
+): Promise<Locator> {
+  await expect(page.getByRole('heading', { name: /^(New Orders|الطلبات الجديدة)$/ })).toBeVisible({ timeout: 30_000 });
+  const toggle = page.getByRole('button', {
+    name: new RegExp(`^(Toggle details for order|عرض تفاصيل الطلب) ${escapeRe(orderNumber)}$`),
+  });
+  const pager = page.getByRole('navigation', { name: /^(New requests pagination|صفحات الطلبات الجديدة)$/ });
+
+  for (let hop = 0; hop < maxHops; hop += 1) {
+    const expectedPage = hop + 1;
+    const readyList = page.locator(
+      `[data-testid="proc-new-orders-list"][data-list-ready="true"][data-current-page="${expectedPage}"]`,
+    );
+    await expect(readyList, `incoming list finished rendering page ${expectedPage}`).toBeVisible({ timeout: 30_000 });
+
+    const currentPage = Math.max(1, Number((await readyList.getAttribute('data-current-page')) ?? String(expectedPage)) || expectedPage);
+    const totalPages = Math.max(1, Number((await readyList.getAttribute('data-total-pages')) ?? '1') || 1);
+    const totalOrders = Math.max(0, Number((await readyList.getAttribute('data-total-orders')) ?? '0') || 0);
+
+    if (totalPages > 1) {
+      await expect(pager, `pagination nav visible on page ${expectedPage}`).toBeVisible({ timeout: 30_000 });
+      await expect(pager, `pagination nav matches page ${expectedPage}`).toHaveAttribute('data-current-page', String(expectedPage), { timeout: 30_000 });
+    } else {
+      await expect(pager, 'pagination nav hidden for single-page or empty results').toHaveCount(0);
+    }
+
+    if (await toggle.count() > 0) {
+      await expect(toggle).toBeVisible();
+      return toggle;
+    }
+
+    if (totalOrders === 0) {
+      throw new Error(`Purchase order ${orderNumber} not found in New Requests: incoming list is empty (0 orders).`);
+    }
+
+    if (currentPage >= totalPages) {
+      if (totalPages > 1) {
+        const next = pager.getByRole('button', { name: /^(Next|التالي)$/ });
+        await expect(next, `Next button disabled on final page ${totalPages}`).toBeDisabled();
+      }
+      throw new Error(`Purchase order ${orderNumber} not found after checking all ${totalPages} page(s) (${totalOrders} incoming orders).`);
+    }
+
+    const next = pager.getByRole('button', { name: /^(Next|التالي)$/ });
+    await expect(next, `Next button enabled on page ${currentPage} of ${totalPages}`).toBeEnabled({ timeout: 30_000 });
+    await next.click();
+  }
+
+  throw new Error(`Purchase order ${orderNumber} not found within ${maxHops} pages.`);
 }
 
 function escapeRe(s: string): string {
