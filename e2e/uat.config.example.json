@@ -1,0 +1,49 @@
+{
+  "environment": "staging",
+  "database": "assab_staging",
+  "apiOrigin": "https://szkrjqiuo9s6d6nsy5fldc0j.62.72.19.141.sslip.io",
+  "dashboardOrigin": "https://assab-dashboard-staging.vercel.app",
+  "backendBranch": "review/v35-wave123-shiftsec-final-backend",
+  "backendSha": "697f6538e59ddbd11390d419e8c0b1c0a2789180",
+  "dashboardBranch": "staging/dashboard-m9-candidate-20261016",
+  "dashboardSha": "fa5fc22f4739a4308528f68bc5fd8cd90bce8afb",
+  "flutterSourceSha": "2337417af69c69f9f9f221263974b8f118b5ffb2",
+  "apkBuild": 42,
+  "namespace": "assab-ui-qa-example",
+  "companyId": "",
+  "branchAId": "",
+  "branchBId": "",
+  "accounts": {
+    "managerA": "assab-ui-qa-example.managera@fixture.invalid",
+    "managerB": "assab-ui-qa-example.managerb@fixture.invalid",
+    "owner": "assab-ui-qa-example.owner@fixture.invalid",
+    "cashier": "assab-ui-qa-example.cashier@fixture.invalid",
+    "accountant": "assab-ui-qa-example.accountant@fixture.invalid",
+    "head": "assab-ui-qa-example.head@fixture.invalid",
+    "procurement": "assab-ui-qa-example.procurement@fixture.invalid"
+  },
+  "shiftTemplateId": "",
+  "aggregatorId": "",
+  "employeeId": "",
+  "employeeName": "",
+  "expenseInvoice": {
+    "supplierId": "",
+    "expenseCategoryId": ""
+  },
+  "inventory": {
+    "items": [],
+    "additionalConsumption": [],
+    "wasteUnitCostHalalas": 2500,
+    "transferSenderUnitCostHalalas": 1200
+  },
+  "purchase": {
+    "pendingOrderId": "",
+    "catalogReport": "",
+    "setupEvidence": ""
+  },
+  "coolify": {
+    "applicationUuid": "szkrjqiuo9s6d6nsy5fldc0j",
+    "origin": ""
+  },
+  "vercelTeamId": ""
+}

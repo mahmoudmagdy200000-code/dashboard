@@ -12,5 +12,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["playwright.config.ts", "src/**/*.ts", "tests/**/*.ts"]
+  "include": ["playwright*.config.ts", "src/**/*.ts", "g3/*.ts", "tests/**/*.ts"]
 }

@@ -1,0 +1,66 @@
+name: ASSAB isolated browser acceptance
+on:
+  pull_request:
+    paths:
+      - .github/workflows/assab-workflow-candidate.yml
+      - e2e/**
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: mahmoudmagdy200000-code/Assab
+          ref: 697f6538e59ddbd11390d419e8c0b1c0a2789180
+          path: assab-backend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, pdo_sqlite, sqlite3, tokenizer, xml, zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+        working-directory: assab-backend
+      - run: npm exec --yes --package=pnpm@11.25.0 -- pnpm install --frozen-lockfile --ignore-scripts
+      - run: npm ci --no-audit --no-fund && npm run typecheck && npx playwright install --with-deps chromium --only-shell
+        working-directory: e2e
+      - run: bash e2e/g3/run-local.sh
+        env:
+          ASSAB_BACKEND_DIR: ${{ github.workspace }}/assab-backend
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: isolated-browser-${{ github.run_id }}
+          path: |
+            e2e/reports/g3/
+            e2e/reports/employee-browser/
+      - name: Reproduce shift lifecycle in fresh fixtures
+        working-directory: e2e
+        env:
+          ASSAB_BACKEND_DIR: ${{ github.workspace }}/assab-backend
+          ASSAB_E2E_PROJECTS: lifecycle regression cash-return-review cash-shortage-repayment
+          ASSAB_E2E_UI: 'false'
+        run: |
+          export ASSAB_E2E_FIXTURE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$ASSAB_E2E_FIXTURE_PASSWORD"
+          bash scripts/isolated/run-isolated.sh
+        if: always()
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: isolated-shifts-${{ github.run_id }}
+          path: |
+            e2e/reports/lifecycle/
+            e2e/reports/regression/
+            e2e/reports/cash-return-review/
+            e2e/reports/cash-shortage-repayment/

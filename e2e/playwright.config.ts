@@ -9,13 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Reports: HTML (reports/html), JUnit (reports/junit.xml), JSON, list.
  *
- * SECRET HYGIENE: Playwright's built-in tracing also records every
- * APIRequestContext, including the login bodies (password) and Bearer headers.
- * Built-in tracing is therefore OFF. Browser-only traces are recorded by
- * src/fixtures.ts, started AFTER the session tokens are injected, and kept on
- * failure only. Those traces can still contain the fixture's short-lived
- * access token in the dashboard's own requests; every session is revoked
- * (POST auth/logout) at the end of the run. The password never enters a trace.
+ * Failure screenshots only. Authenticated network traces can contain live credentials.
  */
 /** Per-run report root (the isolated runner sets one per project). */
 const REPORTS = process.env.ASSAB_E2E_REPORT_DIR ?? './reports';
@@ -37,7 +31,8 @@ export default defineConfig({
   ],
   use: {
     ...devices['Desktop Chrome'],
-    trace: 'off', // see SECRET HYGIENE above — never switch to 'on'/'retain-on-failure'
+    trace: 'off',
+    launchOptions: process.env.ASSAB_E2E_CHROMIUM ? { executablePath: process.env.ASSAB_E2E_CHROMIUM } : {},
     screenshot: 'only-on-failure',
     video: 'off',
     locale: 'en-US',
@@ -49,6 +44,11 @@ export default defineConfig({
     { name: 'unit', testMatch: /unit\/.*\.spec\.ts$/ },
     { name: 'preflight', testMatch: /preflight\/.*\.spec\.ts$/ },
     { name: 'lifecycle', testMatch: /lifecycle\/.*\.spec\.ts$/ },
-    { name: 'regression', testMatch: /regression\/.*\.spec\.ts$/ },
+    { name: 'legacy-local-uat', testMatch: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real)\.spec\.ts$/ },
+    { name: 'browser-mocked', testMatch: /(?:local-dashboard-fixes|p25-sessions-ca47)\.spec\.ts$/ },
+    { name: 'cash-return-review', testMatch: /cash-cycle-regression\.spec\.ts$/, grep: /R05 / },
+    { name: 'cash-shortage-repayment', testMatch: /cash-cycle-regression\.spec\.ts$/, grep: /R06 / },
+    { name: 'regression', grepInvert: /R0[56] /, testIgnore: /(?:rc-local-uat|p21-user-management-real|p25-sessions-ca47-real|p25-sessions-ca47|local-dashboard-fixes)\.spec\.ts$/, testMatch: /regression\/.*\.spec\.ts$/ },
   ],
 });
+
