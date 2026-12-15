@@ -1,6 +1,6 @@
 name: ASSAB shift-cycle E2E (Playwright)
 
-# Manual only. Never runs on push / pull_request / schedule.
+# Pull requests run the offline unit job. Other jobs require manual dispatch.
 #   preflight          Mode A — read-only checks against a target (no business writes).
 #   isolated           Mode B — full financial lifecycle against a DISPOSABLE backend
 #                      (fresh SQLite inside the runner). Touches no shared system.
@@ -10,6 +10,8 @@ name: ASSAB shift-cycle E2E (Playwright)
 #                      reviewers), the exact dated acknowledgement phrase, and an operator-attested
 #                      deployed backend SHA equal to the expected SHA.
 on:
+  pull_request:
+    paths: ['e2e/**', '.github/workflows/assab-e2e-playwright.yml']
   workflow_dispatch:
     inputs:
       mode:
@@ -21,7 +23,7 @@ on:
       backend_ref:
         description: Backend commit to test in Mode B (full SHA)
         required: false
-        default: 289fe09d15cc91bbe4d9877a51482b80abb4c7bf
+        default: 808512600de6b48be37d1558085810422f896a13
       api_origin:
         description: Mode A/C backend origin without /api/v1
         required: false
@@ -60,21 +62,27 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npx playwright test --project=unit
         env:
           ASSAB_E2E_MODE: unit
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: assab-e2e-unit-${{ github.run_id }}
+          path: e2e/reports/
+          retention-days: 14
 
   preflight:
-    if: inputs.mode == 'preflight'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preflight'
     needs: unit
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: assab-staging-readonly
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - name: Read-only preflight
         env:
@@ -97,7 +105,7 @@ jobs:
           retention-days: 14
 
   isolated:
-    if: inputs.mode == 'isolated'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'isolated'
     needs: unit
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -119,7 +127,7 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: composer install --no-interaction --prefer-dist --no-progress
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - name: Mode B — disposable backend lifecycle + regression
         env:
@@ -143,14 +151,14 @@ jobs:
           retention-days: 14
 
   staging-financial:
-    if: inputs.mode == 'staging-financial' && vars.ASSAB_E2E_STAGING_FINANCIAL_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'staging-financial' && vars.ASSAB_E2E_STAGING_FINANCIAL_ENABLED == 'true'
     needs: unit
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: assab-staging-financial
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - name: Read-only preflight first
         env:
@@ -184,4 +192,5 @@ jobs:
             e2e/reports/
             e2e/traceability/TRACEABILITY.md
           retention-days: 7
+
 

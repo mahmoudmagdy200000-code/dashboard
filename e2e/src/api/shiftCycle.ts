@@ -40,7 +40,12 @@ export const manager = {
   /** Liability approve requires Idempotency-Key (IdempotencyKey:required,transaction,legacy). */
   approveLiability: (bm: ApiClient, cashierShiftId: string, version: number, expectedRevision: number) =>
     bm.post(`branch-manager/shifts/${cashierShiftId}/liability/approve`, { version, expected_revision: expectedRevision }, true),
-  end: (bm: ApiClient) => bm.post('branch-manager/workday/end', { handover_timing: 'today' }),
+  startLateCashierShift: (bm: ApiClient, shiftId: string, reason: string) =>
+    bm.post(`branch-manager/shifts/start-by-manager/${shiftId}`, { late_start_reason: reason }),
+  end: (bm: ApiClient, dayId: string) => bm.post('branch-manager/workday/end',
+    { manager_workday_id: dayId, handover_timing: 'today' }, true),
+  dailyClose: (bm: ApiClient, dayId: string) =>
+    bm.get('branch-manager/workday/daily-close', { manager_workday_id: dayId }),
   submitDay: (bm: ApiClient, dayId: string, expectedRevision: number, key: string = randomUUID()) =>
     bm.post('branch-manager/workday/daily-close/submit', { branch_manager_shift_id: dayId, expected_revision: expectedRevision, final_notes: 'ASSAB E2E synthetic fixture' }, key),
 };
